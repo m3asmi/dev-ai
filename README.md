@@ -130,7 +130,8 @@ frames a task before `start`. It deletes nothing: what an earlier release wrote 
 the operator's to remove. At the command's path it replaces nothing either: whatever stands there, but the link
 an install wrote (an earlier one's, to `dev-ai.stable`, is re-pointed, that worktree named for him to remove), is refused, his to move; a skill or rules file of his that is a link is left, said. It adds each harness's rules (Permissions). It names rtk and context-mode when absent,
 with their own install command, and runs neither. The skill for each harness found, each one's rules and the context tools
-are each asked on stdin, `[Y/n]`: no answer keeps yes, and `--yes` asks nothing. Tasks are written in their
+are each asked on stdin, `[Y/n]`: no answer keeps yes, and `--yes` asks nothing. `--managed` installs the command,
+skills and Codex rule without prompts, Claude Code or OpenCode rule edits, or context-tool probes. Tasks are written in their
 worktrees, so the main checkout holds `main`: what lands there, or a `git pull` brings, runs at once (the owner,
 2026-11-12, dropping the stable worktree); keep that checkout on `main` and edit nothing there by hand.
 

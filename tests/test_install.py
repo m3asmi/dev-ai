@@ -59,10 +59,8 @@ def test_the_dry_run_announces_everything_and_writes_nothing(repo: Path, home: P
     before = snapshot(tmp_path)
     result = install(repo, home, tmp_path, "--dry-run")
     assert result.returncode == 0, result.stderr
-    for announced in ("would link", "would copy"):
-        assert announced in result.stdout, result.stdout
-    for never in ("would grant", "granted", "would remove", "would write"):  # no permission, and nothing deleted
-        assert never not in result.stdout, result.stdout
+    assert all(text in result.stdout for text in ("would link", "would copy")), result.stdout
+    assert all(text not in result.stdout for text in ("would grant", "granted", "would remove", "would write"))
     assert snapshot(tmp_path) == before
     opted = install(repo, home, tmp_path, "--allow-land", "--dry-run", "--yes")
     assert opted.returncode == 0 and "dev-ai-allow-land.rules" in opted.stdout, opted.stdout
@@ -225,13 +223,16 @@ def test_opencode_asks_what_destroys_and_his_own_rules_stand(repo: Path, home: P
         assert again.returncode == 0 and "left as it is" in again.stdout and config.read_text(encoding="utf-8") == state
 
 
-def test_each_part_is_asked_and_a_no_leaves_it_out(repo: Path, home: Path, tmp_path: Path) -> None:
-    settings = (home / "dotfiles" / "settings.json").read_text(encoding="utf-8")
-    opencode = snapshot(home / ".config" / "opencode")
-    result = install(repo, home, tmp_path, answers="n\n" * 10)  # 2 skills for 3 harnesses, 3 harnesses' rules, tools
-    assert result.returncode == 0 and result.stdout.count("[Y/n]") == 10, result.stdout
+@pytest.mark.parametrize("managed", [False, True])
+def test_permissions_and_optional_tools_can_be_omitted(repo: Path, home: Path, tmp_path: Path, managed: bool) -> None:
+    settings, opencode = home / "dotfiles/settings.json", home / ".config/opencode"
+    original, before = settings.read_bytes(), snapshot(opencode)
+    options = ("--managed",) if managed else ()
+    result = install(repo, home, tmp_path, *options, answers="n\n" * 10)
+    assert result.returncode == 0 and result.stdout.count("[Y/n]") == (0 if managed else 10), result.stdout
     assert (tmp_path / "bin" / "dev-ai").is_symlink() and "\n  rtk " not in result.stdout
-    assert not (home / ".claude" / "skills").exists() and not (home / ".agents").exists()
-    assert (home / "dotfiles" / "settings.json").read_text(encoding="utf-8") == settings
-    assert not (home / ".codex" / "rules").exists() and snapshot(home / ".config" / "opencode") == opencode
+    for path in (".claude/skills", ".agents", ".codex/rules", ".config/opencode/skills"):
+        assert (home / path).is_dir() == managed
+    assert settings.read_bytes() == original
+    assert {name: value for name, value in snapshot(opencode).items() if "/skills" not in name} == before
     assert "[Y/n]" not in install(repo, home, tmp_path, "--yes", "--dry-run").stdout

@@ -14,10 +14,10 @@ say() { printf '%s\n' "$*"; }
 act() { if [ -n "$APPLY" ]; then say "  $1"; else say "  would $1"; fi; }
 applying() { [ -n "$APPLY" ]; }  # a bare `[ -n "$APPLY" ] && cmd` would end a function on 1
 
-APPLY=1 ASK=1 LAND_MODE=auto  # installing is what this command is for; --dry-run is how you look before it does
-for arg in "$@"; do case "$arg" in --dry-run) APPLY="" ;; --yes) ASK="" ;;
+APPLY=1 ASK=1 LAND_MODE=auto MANAGED=0
+for arg in "$@"; do case "$arg" in --dry-run) APPLY="" ;; --yes) ASK="" ;; --managed) ASK="" MANAGED=1 ;;
     --allow-land) LAND_MODE=allow ;; --prompt-land) LAND_MODE=prompt ;;
-    *) say "usage: install.sh [--dry-run] [--yes] [--allow-land|--prompt-land]"; exit 1 ;; esac; done
+    *) say "usage: install.sh [--dry-run] [--yes|--managed] [--allow-land|--prompt-land]"; exit 1 ;; esac; done
 wants() {  # <question>: yes unless answered n; read on stdin, an empty answer or none keeps yes, --yes asks nothing
     local answer=""
     if [ -n "$ASK" ]; then printf '%s [Y/n] ' "$1"; read -r answer || echo; fi
@@ -95,7 +95,7 @@ if [ "${#POLICY[@]}" -gt 0 ] && command -v codex >/dev/null; then
 fi
 
 RULES=""  # Claude Code's allow rules for five verbs and its sandbox exclusion (README, Permissions)
-if [ -d "$HOME/.claude" ]; then wants "Add dev-ai's Claude Code rules?" && RULES=1 || say "  Claude Code rules skipped"; fi
+if [ "$MANAGED" = 0 ] && [ -d "$HOME/.claude" ]; then wants "Add dev-ai's Claude Code rules?" && RULES=1 || say "  Claude Code rules skipped"; fi
 [ -z "$RULES" ] || python3 -I - "$HOME/.claude/settings.json" "$APPLY" <<'PY' || { say "  Claude Code rules not written, the error above: fix it, then install again"; exit 1; }
 import json, os, sys, tempfile
 path, apply = os.path.realpath(sys.argv[1]), sys.argv[2] == "1"  # a link is kept: its target is written
@@ -120,7 +120,7 @@ PY
 
 # opencode has no sandbox: what merges or destroys is asked, after his last rule allowing it (the last match wins), so
 # `dev-ai *: allow` no longer runs `drop --destroy` unasked and every later rule of his still wins (codex, task 004).
-if [ -d "$OPENCODE" ] && wants "Add dev-ai's opencode rules?"; then
+if [ "$MANAGED" = 0 ] && [ -d "$OPENCODE" ] && wants "Add dev-ai's opencode rules?"; then
 python3 -I - "$OPENCODE/opencode.json" "$APPLY" <<'PY' || { say "  opencode rules not written, the error above: fix it, then install again"; exit 1; }
 import fnmatch, json, os, sys, tempfile
 path, apply = os.path.realpath(sys.argv[1]), sys.argv[2] == "1"
@@ -154,7 +154,7 @@ suggest() {  # <probe> <label> <gain> <the project's own install command>
     say "  $2 missing, $3; to install it:"
     say "    $4"
 }
-if wants "Look for rtk and context-mode, which keep a harness's context small?"; then
+if [ "$MANAGED" = 0 ] && wants "Look for rtk and context-mode, which keep a harness's context small?"; then
     suggest 'command -v rtk' "rtk" "81.9 % of tool output kept out of context, then rtk init -g" \
         'curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh'
     suggest 'grep -q "\"context-mode@" "$HOME/.claude/plugins/installed_plugins.json"' "context-mode (Claude Code)" \
