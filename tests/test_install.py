@@ -77,7 +77,7 @@ def test_allow_land_installs_one_unambiguous_managed_rule(repo: Path, home: Path
             "PATH": os.environ["PATH"], "HOME": str(home)}, stderr=subprocess.DEVNULL)).get("decision", "none")
     land = ("dev-ai", "land", "--task", "web-realtime-call", "--merge", "-m", "feat(web): add bounded calls")
     assert (asked := install(repo, home, tmp_path, "--yes")).returncode == 0
-    assert (first := install(repo, home, tmp_path, "--allow-land", "--yes")).returncode == 0, first.stderr
+    assert (first := install(repo, home, tmp_path, "--allow-land", "--managed")).returncode == 0, first.stderr
     rules = (home / ".codex/rules/dev-ai.rules").read_text(encoding="utf-8")
     assert rules == ALLOW_LAND_RULES.read_text(encoding="utf-8") and rules.count('"land"') == 1
     assert 'pattern = ["dev-ai", "land"], decision = "allow"' in rules
@@ -85,8 +85,8 @@ def test_allow_land_installs_one_unambiguous_managed_rule(repo: Path, home: Path
     before = snapshot(tmp_path)
     assert (again := install(repo, home, tmp_path, "--allow-land", "--yes")).returncode == 0, again.stderr
     assert snapshot(tmp_path) == before
-    assert install(repo, home, tmp_path, "--yes").returncode == 0 and snapshot(tmp_path) == before
-    assert install(repo, home, tmp_path, "--prompt-land", "--yes").returncode == 0
+    assert install(repo, home, tmp_path, "--managed").returncode == 0 and snapshot(tmp_path) == before
+    assert install(repo, home, tmp_path, "--prompt-land", "--managed").returncode == 0
     assert (home / ".codex/rules/dev-ai.rules").read_text(encoding="utf-8") == CODEX_RULES.read_text(encoding="utf-8")
     shutil.which("codex") or pytest.skip("codex's own policy checker judges what follows")
     assert judged(*land) == "prompt" and "BLOCKED where approvals are off" in asked.stdout  # the incident: never ran
