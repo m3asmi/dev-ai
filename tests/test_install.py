@@ -39,14 +39,11 @@ def home(repo: Path, tmp_path: Path) -> Path:
     sh(repo, "git", "commit", "-qm", "installer")
     (repo / "docs" / "skill.md").write_text("# a half-edited skill\n", encoding="utf-8")
     path = tmp_path / "home"
-    (path / ".claude").mkdir(parents=True)
-    (path / ".codex").mkdir()  # installed, but with no prompts/ directory of its own yet
-    (path / "dotfiles").mkdir()
+    for directory in ("home/.claude", "home/.codex", "home/dotfiles", "home/.config/opencode", "bin"):
+        (tmp_path / directory).mkdir(parents=True)
     (path / "dotfiles" / "settings.json").write_text(json.dumps(SETTINGS), encoding="utf-8")
     (path / ".claude" / "settings.json").symlink_to(path / "dotfiles" / "settings.json")
-    (path / ".config" / "opencode").mkdir(parents=True)
     (path / ".config" / "opencode" / "opencode.json").write_text(json.dumps(OPENCODE), encoding="utf-8")
-    (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "dai-land").symlink_to(tmp_path / "stable" / "bin" / "dev-ai")  # a release up to 0.5.0 made it
     return path
 
@@ -58,15 +55,19 @@ def snapshot(root: Path) -> dict[str, str]:
 def test_the_dry_run_announces_everything_and_writes_nothing(repo: Path, home: Path, tmp_path: Path) -> None:
     before = snapshot(tmp_path)
     result = install(repo, home, tmp_path, "--dry-run")
-    assert result.returncode == 0, result.stderr
-    assert all(text in result.stdout for text in ("would link", "would copy")), result.stdout
+    assert result.returncode == 0 and "would link" in result.stdout and "would copy" in result.stdout, result.stdout
     assert all(text not in result.stdout for text in ("would grant", "granted", "would remove", "would write"))
     assert snapshot(tmp_path) == before
-    opted = install(repo, home, tmp_path, "--allow-land", "--dry-run", "--yes")
+    pin = sh(repo, "git", "rev-parse", "refs/heads/main").strip()
+    opted = install(repo, home, tmp_path, "--allow-land", "--dry-run", "--yes", f"--expected-revision={pin}")
     assert opted.returncode == 0 and "dev-ai-allow-land.rules" in opted.stdout, opted.stdout
-    assert snapshot(tmp_path) == before
-    mistyped = install(repo, home, tmp_path, "--aply")  # a typo must not read as a done install
-    assert mistyped.returncode == 1 and "usage:" in mistyped.stdout
+    assert snapshot(tmp_path) == before and "[Y/n]" not in opted.stdout
+    sh(repo, "git", "commit", "--allow-empty", "-qm", "advance main")
+    before = snapshot(tmp_path)
+    for option in ("--aply", "--expected-revision=invalid", f"--expected-revision={pin}"):
+        refused = install(repo, home, tmp_path, option)
+        diagnostic = "usage:" if option == "--aply" else "expected revision"
+        assert refused.returncode == 1 and diagnostic in refused.stdout and snapshot(tmp_path) == before
 
 
 def test_allow_land_installs_one_unambiguous_managed_rule(repo: Path, home: Path, tmp_path: Path) -> None:
@@ -235,4 +236,3 @@ def test_permissions_and_optional_tools_can_be_omitted(repo: Path, home: Path, t
         assert (home / path).is_dir() == managed
     assert settings.read_bytes() == original
     assert {name: value for name, value in snapshot(opencode).items() if "/skills" not in name} == before
-    assert "[Y/n]" not in install(repo, home, tmp_path, "--yes", "--dry-run").stdout

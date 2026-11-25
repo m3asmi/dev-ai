@@ -2,7 +2,6 @@
 # Install dev-ai for daily use: the main checkout's command on
 # PATH, the skills (dev-ai, frame-task) in every harness, and each harness's user rules: five verbs run unprompted,
 # `land`, `drop`, `clean` and `init` asked by default; --allow-land opts codex into land only.
-# Installs; --dry-run prints what it would change and changes nothing; --yes asks nothing. Re-runnable.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,18 +13,19 @@ say() { printf '%s\n' "$*"; }
 act() { if [ -n "$APPLY" ]; then say "  $1"; else say "  would $1"; fi; }
 applying() { [ -n "$APPLY" ]; }  # a bare `[ -n "$APPLY" ] && cmd` would end a function on 1
 
-APPLY=1 ASK=1 LAND_MODE=auto MANAGED=0
+APPLY=1 ASK=1 LAND_MODE=auto MANAGED=0 EXPECTED=""
 for arg in "$@"; do case "$arg" in --dry-run) APPLY="" ;; --yes) ASK="" ;; --managed) ASK="" MANAGED=1 ;;
     --allow-land) LAND_MODE=allow ;; --prompt-land) LAND_MODE=prompt ;;
-    *) say "usage: install.sh [--dry-run] [--yes|--managed] [--allow-land|--prompt-land]"; exit 1 ;; esac; done
+    --expected-revision=*) EXPECTED=${arg#*=}; [[ $EXPECTED =~ ^[0-9a-f]{40}$ ]] || { say "expected revision must be a full commit ID"; exit 1; } ;;
+    *) say "usage: install.sh [--dry-run] [--yes|--managed] [--allow-land|--prompt-land] [--expected-revision=SHA]"; exit 1 ;; esac; done
 wants() {  # <question>: yes unless answered n; read on stdin, an empty answer or none keeps yes, --yes asks nothing
     local answer=""
     if [ -n "$ASK" ]; then printf '%s [Y/n] ' "$1"; read -r answer || echo; fi
     case "$answer" in [nN]*) return 1 ;; *) return 0 ;; esac
 }
 
-# main's tip, committed: what landed runs. A tag had to be pushed too, and v0.19.0 never was (the owner, 2026-10-14).
-REV="$(git -C "$REPO" rev-parse --verify --quiet 'main^{commit}')" || { say "no branch main in $REPO"; exit 1; }
+REV="$(git -C "$REPO" rev-parse --verify --quiet 'refs/heads/main^{commit}')" || { say "no branch main in $REPO"; exit 1; }
+[ -z "$EXPECTED" ] || [ "$REV" = "$EXPECTED" ] || { say "main differs from the expected revision"; exit 1; }
 TAG="$(git -C "$REPO" describe --tags --always "$REV")"  # a name to read, never what is checked out
 say "dev-ai $TAG from $REPO${APPLY:+ (applying)}"
 # Before anything is written. The command's path holds nothing, or a link an install wrote, to this checkout or
