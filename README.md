@@ -121,7 +121,7 @@ redirect or `&`, no rule matches it, and Claude Code's sandbox keeps a call with
 never that a session lands: one already open keeps the rules it started with, and its harness's policy still decides;
 `drop`, `clean` and `init` still prompt, and an operator's stricter rule still wins. An ordinary
 reinstall keeps this choice when the installed rules still match the known managed variant;
-`--prompt-land` restores the default prompt. A customized regular rules file or a symlink is left
+`--prompt-land` restores the default prompt; both flags explicitly opt in, including with `--managed`. A custom rule or symlink is left
 untouched for the operator to update. It links
 the main checkout's `bin/dev-ai` onto `PATH` as `dev-ai`, copies `docs/skill.md` from `main`'s commit
 where Claude Code, codex (`~/.agents/skills`, its docs) and opencode (`~/.config/opencode/skills`) read skills:
@@ -131,12 +131,12 @@ the operator's to remove. At the command's path it replaces nothing either: what
 an install wrote (an earlier one's, to `dev-ai.stable`, is re-pointed, that worktree named for him to remove), is refused, his to move; a skill or rules file of his that is a link is left, said. It adds each harness's rules (Permissions). It names rtk and context-mode when absent,
 with their own install command, and runs neither. The skill for each harness found, each one's rules and the context tools
 are each asked on stdin, `[Y/n]`: no answer keeps yes, and `--yes` asks nothing. `--managed` installs the command,
-skills and Codex rule without prompts, Claude Code or OpenCode rule edits, or context-tool probes.
-`--expected-revision=SHA` checks the full `main` commit before writing. Tasks are written in their
+skills and an absent Codex rule without prompts or other rule edits. Existing Codex rules stay unless a policy flag is explicit;
+custom files stay; cooperative updates retain ACLs/attributes and check identity before atomic rename. New-path collisions fail. Tasks use their
 worktrees, so the main checkout holds `main`: what lands there, or a `git pull` brings, runs at once (the owner,
-2026-11-12, dropping the stable worktree); keep that checkout on `main` and edit nothing there by hand.
+2026-11-12). The launcher ignores Python bytecode caches; keep this checkout on `main`, with no hand edits.
 
-To update a machine: `git pull`; run the installer again only for a new skill or rule. No tag to make or push.
+To update: `git pull`; rerun for new skills/rules. `--expected-revision=SHA` checks `main` before writes. No tag to make or push.
 
 ## Configure
 

@@ -2,8 +2,12 @@
 """Entry point. The installer links the main checkout's copy onto PATH: keep that
 checkout on main (README, Install)."""
 import sys
-from pathlib import Path
 
+sys.dont_write_bytecode = True
+from pathlib import Path  # noqa: E402
+
+# A regular file cannot contain cache directories: import checkout source even with inherited cache settings.
+sys.pycache_prefix = str(Path(__file__).resolve())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from devai.cli import main  # noqa: E402
