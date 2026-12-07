@@ -21,8 +21,9 @@ your use, what is not planned), `docs/howto.md` (one task, step by step).
 | Suite duration | < 60 s | `tests/conftest.py` |
 | Model calls outside `devai/review.py` | 0 | `tests/test_budget.py` |
 
-Adding means removing. The limits no longer move (the owner moved them once more for
-opencode, 2026-10-27): a need that does not fit removes something first, or waits.
+Adding means removing. The limits move only for a fix of a real failed case in dev-ai
+itself, its commit naming the task and what went wrong (the owner, 2026-12-07); a new
+feature still removes something first, or waits.
 
 **Stop criterion**: a limit exceeded twice, or more than one
 fix commit to this tool per task delivered with it, and work here stops.
