@@ -19,7 +19,7 @@ Three rules hold the rest:
 |---|---|
 | A clear, bounded request | No framing: say so and send to `/dev-ai`. A stop before every task is what dev-ai ruled out. Seven paths or more: the split of section 4 only, then the card. |
 | A need | The goal says what "done" means. |
-| A defect found after the merge of a dev-ai task | The goal begins with `Fixes-task: <original slug>`, followed by what "done" means: this is how the twenty-task routine counts post-merge defects. Find the slug below. |
+| A defect found after the merge of a dev-ai task | The goal begins with `Fixes-task: <original slug> found-by: <review/re-review/test/acceptance/prod/operator>`, followed by what "done" means: this is how the twenty-task routine counts post-merge defects. Find the slug below. |
 | A review finding within the goal of the current task | No new task: it is confirmed or refuted in `/dev-ai`. Say so and stop. |
 | A review finding outside that goal (existing code, another module) | A new task, never a `scope-add` that would absorb it. If the targeted code comes from a merged task, it is a defect: `Fixes-task`. |
 
@@ -102,9 +102,9 @@ Hand back this template, every line filled in:
 
 ```
 Task       <slug>
-Source     need | Fixes-task: <original slug> | finding outside the goal of <task>
+Source     need | Fixes-task: <original slug> found-by: <what found it> | finding outside the goal of <task>
 Kind       product | proof and tooling
-Goal       <what "done" means, in one sentence>
+Goal       [Fixes-task: <original slug> found-by: <what found it>, as in Source] <what "done" means, in one sentence>
 Criteria   1. <behaviour> → test: <what it asserts>          guaranteed
            2. <behaviour> → acceptance check: <what the operator verifies>
 Scope      <paths>
