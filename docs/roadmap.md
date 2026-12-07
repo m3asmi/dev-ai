@@ -29,7 +29,7 @@ under dev-pipeline to a median of 0.64 h over 133 tasks (2026-09-28); 37 % of mo
 held a blocking finding, and two thirds of those were confirmed.
 
 **Stop:** a budget limit exceeded twice, or more than one fix commit to this tool per
-task delivered with it (`AGENTS.md`); then work on the tool stops.
+task delivered with it (`AGENTS.md`); then new features stop, fixes of real failed cases go on.
 
 ## Not planned
 
