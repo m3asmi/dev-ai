@@ -25,8 +25,8 @@ Adding means removing. The limits move only for a fix of a real failed case in d
 itself, its commit naming the task and what went wrong (the owner, 2026-12-07); a new
 feature still removes something first, or waits.
 
-**Stop criterion**: a limit exceeded twice, or more than one
-fix commit to this tool per task delivered with it, and work here stops.
+**Stop criterion**: a limit exceeded twice, or more than one fix commit to this tool
+per task delivered with it, and new features here stop; a fix of a real failed case goes on.
 
 ## Mistakes not to repeat
 
