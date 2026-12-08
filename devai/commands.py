@@ -197,8 +197,11 @@ def related(cwd: Path, slug: str) -> list[dict[str, Any]]:
                 or not any(_overlap(a, b) for a in mine for b in record.get("scope_paths") or [])):
             continue
         try:  # merged by hand: its landed commit in its base or the repository's (a stacked base is deleted once
-            head = landing["head_sha"]  # merged), not this task's base which holds a task stacked on; unreadable, named
-            if gitops.git(root, "branch", "--list", "--contains", head, record["base_ref"], default).strip():
+            # merged), not this task's base which holds a task stacked on; an open task's own commits alike (codex,
+            # task 007), an open task with none still named; unreadable, named
+            head = landing["head_sha"] if landing else gitops.tip(root, BRANCH_PREFIX + record["slug"])
+            if (landing or head != record["base_sha"]) and gitops.git(
+                    root, "branch", "--list", "--contains", head, record["base_ref"], default).strip():
                 continue
         except (gitops.GitError, KeyError, TypeError):
             pass
@@ -432,10 +435,19 @@ def clean(cwd: Path, apply: bool) -> int:
         elif line.startswith("branch refs/heads/"):
             live[path] = line.removeprefix("branch refs/heads/")
     with tempfile.TemporaryDirectory() as names:  # the script finds a task by its worktree's name: one link per live
-        for record in every_task(root):  # worktree, to the task task.json places there AND whose branch it has out:
-            path = str(Path(str(record.get("worktree") or under / record["slug"])).resolve())  # a path freed by a
-            link = Path(names) / Path(path).name  # dropped task is reused by a number (codex, 2026-12-08)
-            if live.get(path) == BRANCH_PREFIX + record["slug"] and not link.exists():
+        placed = [(record, str(Path(str(record.get("worktree") or under / record["slug"])).resolve()))  # worktree,
+                  for record in every_task(root)]  # to the task task.json places there AND whose branch it has out:
+        for record, path in placed:  # a path freed by a dropped task is reused by a number (codex, 2026-12-08)
+            link, out, own = Path(names) / Path(path).name, live.get(path), BRANCH_PREFIX + record["slug"]
+            if out == "" and [where for _, where in placed].count(path) == 1 and not (  # detached (codex, task 007):
+                    task_dir(root, record["slug"]) / "dropped.json").is_file():  # the one undropped task ever there,
+                try:  # once its landed commit is in the base
+                    head = read_json(task_dir(root, record["slug"]) / "landing.json").get("head_sha")
+                    gitops.git(root, "merge-base", "--is-ancestor", str(head), base)
+                    out = own
+                except gitops.GitError:
+                    pass
+            if out == own and not link.exists():
                 link.symlink_to(task_dir(root, record["slug"]).resolve())
         caches = [arg for glob in disposable(root) for arg in ("--ignore", glob)] + ["--tasks", names]
         code = subprocess.run(["bash", str(scripts / "clean-worktrees.sh"), "--base", base, "--under", str(under),
