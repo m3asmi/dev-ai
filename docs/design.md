@@ -36,6 +36,7 @@ State lives under `.dev-ai/` in the **main checkout**, excluded through
 | `tasks/<slug>/review.log` | `review` | every run's command line, exit, full stdout and stderr, appended |
 | `tasks/<slug>/landing.json` | `land` | head sha, fingerprint, files that needed a review, review verdict, who reviewed and the model asked for, merged |
 | `tasks/<slug>/dropped.json`, `kept/` | `drop`, `land --merge` | when, whether work that lived nowhere else was destroyed, the ignored files kept aside and the files themselves |
+| `staging/<base>` | `land`, `drop` | when the branch `<base>_staging` exists: the base plus every committed, unmerged, undropped task of that base, rebuilt; no record of its own |
 | `log.jsonl` | every command | time, tool version, command, task, outcome, duration, blocker kind; for a start, the author's effort; for a review, its reviewer and the model asked for |
 
 `devai/review.py` is the only writer and the only reader of `review.json`: `land`

@@ -67,6 +67,13 @@ unknown. `start --delivery merge`, the operator's word and never assumed, lets
 `land --merge` merge into the base and clean up; `commit`, the default, commits on the
 branch only, as does a task from before mandates. Push and deployment are never in it.
 
+**Staging.** Once the operator creates `<base>_staging` (`git branch 20.0_staging 20.0`), every `land` and
+`drop` rebuilds it in `.dev-ai/staging/<base>`: the base, then each task of that base committed and
+neither merged nor dropped, in number order, one that conflicts skipped and named. Test the committed tasks
+there together, then merge the validated ones into the base. An edit left there stops the rebuild, never lost;
+staging never fails a land or a drop, and dev-ai never pushes or merges it. It holds what each committed
+task holds: a dropped task merged into another one's worktree stays in through that one.
+
 ## Review
 
 `dev-ai review` is the one model call in the tool. Another harness than the author's
