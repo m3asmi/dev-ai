@@ -6,7 +6,7 @@ execute or route models: the harness does that. It keeps four promises. MIT lice
 
 | Promise | How |
 |---|---|
-| The work is contained | one branch and one worktree per task, under `.dev-ai/` in the checkout |
+| The work is contained | one branch and one worktree per task, `.dev-ai/worktrees/<NNN>-<slug>` in the checkout |
 | The patch stays on target | every changed file must fall inside the task's `scope_paths` |
 | The patch is tested | the host runs the repository's own test command on the exact patch |
 | No change of behaviour lands unread | anything but descriptive documentation needs one review by another harness, its blocking findings confirmed or refuted with evidence |
@@ -50,6 +50,8 @@ destruction; dev-ai asks for no terminal of its own and takes no flag as a
 signature. Exit codes: `0` done, `1` blocked (the message says how to recover),
 `2` the tool or git failed. Every command can be run again after any failure. A
 worktree's ignored files that are not a cache are kept under `.dev-ai/tasks/<task>/kept/`. Never a push.
+`start` names every open or committed task whose scope overlaps the new one's: resume it rather than start over.
+From a task's 7th review run, `review` advises a split by frame-task or a hand-over; advice only, its verdict unchanged.
 
 **Evidence is bound to the exact patch, its base and the test command that
 judged it.** A check of another patch, on another base or under another

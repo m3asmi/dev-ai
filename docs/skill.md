@@ -45,7 +45,9 @@ of dev-ai's, is where the operator says yes or no. Never a trust bypass, never a
    needs both on the same patch. The suite can outlast a shell tool's time limit: run
    both in the background with your harness's own tool, never a trailing `&`, and read `.dev-ai/tasks/<task>/test.log` in the main
    checkout. Checking again is always safe, and each blocker says how to
-   recover; `secret_in_patch`: take the file out, never work around it.
+   recover; `secret_in_patch`: take the file out, never work around it. Never edit the worktree
+   while its check runs (337 checks voided by `patch_moved` in 30 days), and resume an overlapping
+   task that `start` lists rather than start over.
 4. Check passed and `needs_review` empty, descriptive documentation only: land
    it, `dev-ai land --task <slug> -m "<type>: <description>"`, with `--merge` under a
    `merge` mandate only, from the main checkout (a merge removes the worktree you stand in).
