@@ -91,6 +91,45 @@ def test_a_numbered_path_an_older_worktree_holds_is_skipped(repo: Path) -> None:
     assert load(repo, "foo").number == 2 and load(repo, "foo").worktree.endswith("002-foo") and held.is_dir()
 
 
+def test_start_skips_an_open_task_merged_by_hand(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Invariant 2 (codex, task 007): an open task's own commits merged by hand make it merged; with none, named."""
+    worktree = Path(started(repo, "hand", "src/h.md"))
+    (worktree / "src/h.md").write_text("x\n", encoding="utf-8")
+    sh(worktree, "git", "add", "-A")
+    sh(worktree, "git", "commit", "-qm", "hand")
+    sh(repo, "git", "merge", "-q", "--no-edit", "dev-ai/hand")
+    started(repo, "idle", "src/i.md")
+    capsys.readouterr()
+    started(repo, "later", "src")
+    out = capsys.readouterr().out
+    assert "hand" not in out and "002 idle open" in out
+
+
+def test_clean_removes_a_merged_worktree_left_on_a_detached_head(repo: Path) -> None:
+    """Clean (codex, task 007): a detached worktree is linked to its own undropped task by its recorded path."""
+    started(repo, "det", "d.md")
+    worktree = landed(repo, "det", "d.md")
+    sh(repo, "git", "merge", "-q", "--no-edit", "dev-ai/det")
+    sh(worktree, "git", "checkout", "-q", "--detach")
+    started(repo, "early", "e.md")  # not merged: its detached worktree, on a commit of the base, stays
+    early = landed(repo, "early", "e.md")
+    sh(early, "git", "checkout", "-q", "--detach", "main")
+    started(repo, "other", "o.md")  # a record placed at twin's path too: no detached worktree is linked to either
+    started(repo, "twin", "t.md")
+    twin = landed(repo, "twin", "t.md")
+    sh(repo, "git", "merge", "-q", "--no-edit", "dev-ai/twin")
+    sh(twin, "git", "checkout", "-q", "--detach")
+    record = repo / ".dev-ai/tasks/other/task.json"
+    record.write_text(json.dumps({**json.loads(record.read_text(encoding="utf-8")), "worktree": str(twin)}))
+    started(repo, "gone", "g.md")  # landed, merged, dropped: a detached worktree made later at its path is not its
+    freed = landed(repo, "gone", "g.md")
+    sh(repo, "git", "merge", "-q", "--no-edit", "dev-ai/gone")
+    commands.drop(repo, "gone", destroy=True)
+    sh(repo, "git", "worktree", "add", "-q", "--detach", str(freed), "main")
+    assert commands.clean(repo, True) == 0 and not worktree.exists() and early.exists() and twin.exists()
+    assert freed.exists()
+
+
 def test_start_names_the_unmerged_task_it_stacks_on(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Invariant 2 (codex): based on another task's unmerged branch, its head is in this base, and it is still named."""
     started(repo, "under", "src/u.md")
