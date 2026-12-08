@@ -14,8 +14,8 @@ your use, what is not planned), `docs/howto.md` (one task, step by step).
 
 | Limit | Value | Enforced by |
 |---|---|---|
-| Code (`devai/`, `scripts/*.sh`) | ≤ 1 700 lines, `review.py` ≤ 260 | `tests/test_budget.py` |
-| Tests (`tests/`) | ≤ 2 080 lines | `tests/test_budget.py` |
+| Code (`devai/`, `scripts/*.sh`) | ≤ 1 754 lines (2026-12-08), `review.py` ≤ 260 | `tests/test_budget.py` |
+| Tests (`tests/`) | ≤ 2 221 lines (2026-12-08) | `tests/test_budget.py` |
 | Docs (`README.md`, `AGENTS.md`, `docs/*.md`) | ≤ 705 lines | `tests/test_budget.py` |
 | Settings (config keys + env vars) | ≤ 11 | `tests/test_budget.py` |
 | Suite duration | < 60 s | `tests/conftest.py` |

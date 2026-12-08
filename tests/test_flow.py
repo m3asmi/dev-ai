@@ -58,7 +58,7 @@ def interrupted(pgid: int) -> bool:
 def test_start_opens_a_branch_and_a_worktree_under_the_state_dir(repo: Path) -> None:
     """Inside the checkout the harness lets the agent write to: task 003 was moved there by hand from outside."""
     worktree = open_task(repo)
-    assert worktree == (repo / ".dev-ai" / "worktrees" / "fix-answer").resolve() and worktree.is_dir()
+    assert worktree == (repo / ".dev-ai" / "worktrees" / "001-fix-answer").resolve() and worktree.is_dir()
     assert sh(worktree, "git", "rev-parse", "--abbrev-ref", "HEAD").strip() == "dev-ai/fix-answer"
     assert sh(repo, "git", "status", "--porcelain") == ""  # .dev-ai/ is excluded, no tracked file touched
     task = load(repo, "fix-answer")
@@ -659,7 +659,7 @@ def test_clean_lists_then_removes_landed_worktrees_and_the_databases_dev_ai_json
     monkeypatch.setenv("PATH", fake_postgres(repo.parent))
     assert commands.clean(repo, False) == 0 and landed.exists()  # a dry run lists
     out = capfd.readouterr().out
-    assert "landed fix-answer" in out and "keeps open-work" in out and "test_databases" in out
+    assert "landed 001-fix-answer" in out and "keeps 002-open-work" in out and "test_databases" in out
     assert not (repo.parent / "psql.args").exists()  # none named: no database is even looked at
     declared = {"test_command": "true", "test_databases": "^ci_", "disposable": ["*/.next/*"]}
     (repo / "dev-ai.json").write_text(json.dumps(declared), encoding="utf-8")

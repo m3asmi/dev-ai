@@ -42,7 +42,7 @@ State lives under `.dev-ai/` in the **main checkout**, excluded through
 `devai/review.py` is the only writer and the only reader of `review.json`: `land`
 asks it for the standing of a fingerprint. One schema, in one module.
 
-Worktrees live under `.dev-ai/worktrees/<slug>` by default, on branch
+Worktrees live under `.dev-ai/worktrees/<NNN>-<slug>` by default (older tasks keep their recorded path), on branch
 `dev-ai/<slug>`: inside the checkout, where the harness already lets the agent
 write. A command run inside a worktree finds its task from the branch name.
 

@@ -80,6 +80,10 @@ def _dispatch(args: argparse.Namespace, cwd: Path) -> tuple[int, str | None, dic
                               args.delivery, args.author_model, args.author_effort)
         print(f"task {task.label} opened on {task.branch}, delivery {task.delivery}\n"
               f"worktree: {task.worktree}\nDevelop there, then side by side: dev-ai check, dev-ai review")
+        for row in (rows := commands.related(cwd, task.slug)):
+            print(f"related: {row['number']:03d} {row['slug']} {row['state']}, worktree {row['worktree']}")
+        if rows:
+            print("its scope overlaps this one's: resume it instead of starting over (then dev-ai drop this one)")
         return 0, task.slug, {"delivery": task.delivery, "author_effort": task.author_effort}
     if args.command == "status":
         for row in (rows := commands.status(cwd)):
@@ -121,6 +125,8 @@ def _dispatch(args: argparse.Namespace, cwd: Path) -> tuple[int, str | None, dic
                   f"{finding.get('file', '?')}:{finding.get('line', 0)} {finding.get('claim', '')}")
         print(f"review {result['verdict']} by {result['reviewer']}"
               + (f": {result['reason']}" if result["reason"] else ""))
+        if args.resolve is None and commands.review_runs(cwd, slug) >= 7:  # advice only (late reviews still find)
+            print("7 review runs or more: split it with frame-task, or hand it to the operator")
         detail = {"verdict": result["verdict"], "reviewer": result["reviewer"], "author": result["author"],
                   "model": result["requested_model"], "findings": commands.by_severity(result["findings"])}
         if result["verdict"] != "pass":  # a review that blocked is counted by kind, as every other blocker is

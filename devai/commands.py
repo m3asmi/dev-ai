@@ -9,9 +9,11 @@ repository where it runs: dev-ai asks for no terminal of its own.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import statistics
 import subprocess
+import tempfile
 from datetime import datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -161,8 +163,11 @@ def start(cwd: Path, slug: str, goal: str, paths: list[str], base: str | None, a
     spec_text = _read_spec(cwd, spec) if spec else ""
     base_ref = base or config(root).get("base") or gitops.current_branch(root)
     base_sha = gitops.tip(root, base_ref)
-    worktree = (state_dir(root) / "worktrees").resolve() / slug  # in the checkout the agent may write to (task 003)
-    task = Task(slug, goal, paths, base_ref, base_sha, author, str(worktree), number=next_number(root),
+    number, under = next_number(root), (state_dir(root) / "worktrees").resolve()  # in the checkout (task 003)
+    while (under / f"{number:03d}-{slug}").exists():  # an older task's slug may be shaped NNN-name (codex): skip it
+        number += 1
+    worktree = under / f"{number:03d}-{slug}"  # sorts by number; every command reads its path from task.json
+    task = Task(slug, goal, paths, base_ref, base_sha, author, str(worktree), number=number,
                 author_model=author_model.strip(), author_effort=author_effort.strip(), delivery=delivery)
     worktree.parent.mkdir(parents=True, exist_ok=True)
     gitops.git(root, "worktree", "add", "-b", task.branch, str(worktree), base_sha)
@@ -171,6 +176,41 @@ def start(cwd: Path, slug: str, goal: str, paths: list[str], base: str | None, a
     if spec_text:  # kept with the task in the main checkout: a patch cannot rewrite what it is judged against
         (task_dir(root, slug) / "spec.md").write_text(spec_text, encoding="utf-8")
     return task
+
+
+def _overlap(one: str, other: str) -> bool:
+    """The same path, or one a directory above the other; `.` is the repository root, above every path."""
+    a, b = (str(path).removeprefix("./").rstrip("/").removeprefix(".") if str(path).strip("/") in (".", "")
+            else str(path).removeprefix("./").rstrip("/") for path in (one, other))
+    return not a or not b or a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def related(cwd: Path, slug: str) -> list[dict[str, Any]]:
+    """The open or committed tasks whose scope overlaps this one's, for `start` to name and never to refuse: the same
+    work started over beside a task still open or landed unmerged. A dropped or merged task is no longer one."""
+    root, rows = gitops.main_root(cwd), []
+    mine, default = load(root, slug).scope_paths, config(root).get("base") or gitops.current_branch(root)
+    for record in every_task(root):
+        directory = task_dir(root, record["slug"])
+        landing = read_json(directory / "landing.json")
+        if (record["slug"] == slug or landing.get("merged") or (directory / "dropped.json").is_file()
+                or not any(_overlap(a, b) for a in mine for b in record.get("scope_paths") or [])):
+            continue
+        try:  # merged by hand: its landed commit in its base or the repository's (a stacked base is deleted once
+            head = landing["head_sha"]  # merged), not this task's base which holds a task stacked on; unreadable, named
+            if gitops.git(root, "branch", "--list", "--contains", head, record["base_ref"], default).strip():
+                continue
+        except (gitops.GitError, KeyError, TypeError):
+            pass
+        rows.append({"number": record.get("number") or 0, "slug": record["slug"],
+                     "state": "committed" if landing else "open", "worktree": record.get("worktree", "")})
+    return rows
+
+
+def review_runs(cwd: Path, slug: str) -> int:
+    """How many times a reviewer was called for this task: the header `review._call` writes in review.log per run."""
+    log, header = task_dir(gitops.main_root(cwd), slug) / "review.log", r"(?m)^\$ \S+Z patch [0-9a-f]{12} "
+    return len(re.findall(header, log.read_text(encoding="utf-8", errors="replace"))) if log.is_file() else 0
 
 
 def scope_add(cwd: Path, slug: str, paths: list[str], reason: str) -> Task:
@@ -314,8 +354,8 @@ def refresh_staging(root: Path, base_ref: str) -> dict[str, Any] | None:
     tasks checked, reviewed and committed were dropped unmerged in real_estate and qs-socle, never tested together).
     It never fails the land or drop that asks, never destroys an edit made there, and is never pushed nor merged."""
     staging, merged, skipped = f"{base_ref}_staging", [], []
-    worktree = (state_dir(root) / "staging" / base_ref).resolve()  # out of clean's way: a task may be named so
-    try:
+    try:  # the path resolved in here too: nothing on the way fails the land or drop
+        worktree = (state_dir(root) / "staging" / base_ref).resolve()  # out of clean's way: a task may be named so
         if not gitops.git(root, "branch", "--list", staging).strip():
             return None
         if not worktree.is_dir():
@@ -385,9 +425,21 @@ def clean(cwd: Path, apply: bool) -> int:
     root, scripts, yes = gitops.main_root(cwd), Path(__file__).resolve().parents[1] / "scripts", ["--yes"] * apply
     under, pattern = (state_dir(root) / "worktrees").resolve(), config(root).get("test_databases")
     base = config(root).get("base") or gitops.current_branch(root)
-    caches = [arg for glob in disposable(root) for arg in ("--ignore", glob)] + ["--tasks", str(under.parent / "tasks")]
-    code = subprocess.run(["bash", str(scripts / "clean-worktrees.sh"), "--base", base, "--under", str(under),
-                           *caches, *yes], cwd=root).returncode if under.is_dir() else 0
+    live: dict[str, str] = {}  # each worktree's path, and the branch it has checked out ("" detached)
+    for line in gitops.git(root, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            live[path := str(Path(line.removeprefix("worktree ")).resolve())] = ""
+        elif line.startswith("branch refs/heads/"):
+            live[path] = line.removeprefix("branch refs/heads/")
+    with tempfile.TemporaryDirectory() as names:  # the script finds a task by its worktree's name: one link per live
+        for record in every_task(root):  # worktree, to the task task.json places there AND whose branch it has out:
+            path = str(Path(str(record.get("worktree") or under / record["slug"])).resolve())  # a path freed by a
+            link = Path(names) / Path(path).name  # dropped task is reused by a number (codex, 2026-12-08)
+            if live.get(path) == BRANCH_PREFIX + record["slug"] and not link.exists():
+                link.symlink_to(task_dir(root, record["slug"]).resolve())
+        caches = [arg for glob in disposable(root) for arg in ("--ignore", glob)] + ["--tasks", names]
+        code = subprocess.run(["bash", str(scripts / "clean-worktrees.sh"), "--base", base, "--under", str(under),
+                               *caches, *yes], cwd=root).returncode if under.is_dir() else 0
     if not pattern:
         print("test databases: none named; set `test_databases`, a regex of their names, in dev-ai.json")
         return code
