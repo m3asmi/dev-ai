@@ -15,8 +15,9 @@ from pathlib import Path
 from devai.task import KINDS
 
 ROOT = Path(__file__).resolve().parents[1]
-MAX_CODE_LINES = 1640  # 1600, 1620 for `dev-ai clean` (2026-09-28), 1640 for opencode (2026-10-27): the owner's
-MAX_TEST_LINES = 2000
+MAX_CODE_LINES = 1700  # 1600, 1620 for `dev-ai clean` (2026-09-28), 1640 for opencode (2026-10-27), 1700 for
+# `<base>_staging` (2026-12-08, a fix: 31 committed tasks dropped unmerged on 2026-12-05): the owner's
+MAX_TEST_LINES = 2080  # 2000 until `<base>_staging`, the owner's decision of 2026-12-08
 MAX_SETTINGS = 11  # 10 until LANE_JOB, lane's mark on its executor: the owner's decision of 2026-11-10
 MAX_REVIEW_LINES = 260  # 250 until opencode came back, the owner's decision of 2026-10-27
 MAX_DOC_LINES = 705  # raised from 700 on 2026-09-28 for `dev-ai clean`, the owner's decision; see the commit

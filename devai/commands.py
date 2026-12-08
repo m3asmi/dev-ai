@@ -19,12 +19,14 @@ from typing import Any
 
 from . import gitops, review, testgate
 from .task import (
+    BRANCH_PREFIX,
     MAX_SPEC_LINES,
     Task,
     TaskError,
     checked_now,
     config,
     disposable,
+    every_task,
     from_record,
     load,
     next_number,
@@ -302,8 +304,53 @@ def land(cwd: Path, slug: str, message: str | None, merge: bool) -> dict[str, An
         gitops.git(root, "worktree", "remove", str(worktree))
         gitops.git(root, "branch", "-d", task.branch)
     landing.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    record["staging"] = refresh_staging(root, task.base_ref)
     return record
 
+
+def refresh_staging(root: Path, base_ref: str) -> dict[str, Any] | None:
+    """`<base>_staging`, once the operator has created that branch: the base, then every task of that base landed on
+    its branch and neither merged nor dropped, in number order, rebuilt after each land and drop (2026-12-05: 31 codex
+    tasks checked, reviewed and committed were dropped unmerged in real_estate and qs-socle, never tested together).
+    It never fails the land or drop that asks, never destroys an edit made there, and is never pushed nor merged."""
+    staging, merged, skipped = f"{base_ref}_staging", [], []
+    worktree = (state_dir(root) / "staging" / base_ref).resolve()  # out of clean's way: a task may be named so
+    try:
+        if not gitops.git(root, "branch", "--list", staging).strip():
+            return None
+        if not worktree.is_dir():
+            gitops.git(root, "worktree", "add", str(worktree), staging)
+        here = gitops.git(worktree, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir",
+                          "--abbrev-ref", "HEAD").splitlines()  # codex: a directory there may be anything
+        if here != [str(worktree), gitops.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip(),
+                    staging]:
+            return {"branch": staging, "error": f"{worktree} is not this repository's worktree of {staging}"}
+        ignored = [path for path in gitops.ignored_files(worktree)  # a merge overwrites them without a word (codex)
+                   if not any(fnmatchcase(f"{staging}/{path}", glob) for glob in disposable(root))]
+        if gitops.git(worktree, "status", "--porcelain").strip() or ignored:
+            return {"branch": staging, "error": f"uncommitted or ignored changes in {worktree}: not rebuilt"}
+        gitops.git(worktree, "reset", "--hard", gitops.tip(root, base_ref))
+        for record in sorted(every_task(root), key=lambda record: str(record.get("number")).zfill(9)):
+            directory = task_dir(root, record["slug"])
+            landing = read_json(directory / "landing.json")
+            if (record.get("base_ref") != base_ref or landing.get("merged") or (directory / "dropped.json").is_file()
+                    or not (directory / "landing.json").is_file()):
+                continue
+            if not isinstance(landing.get("head_sha"), str):  # landed, but its record unreadable: named (codex)
+                skipped.append(record["slug"])
+                continue
+            try:  # the landed commit, never a branch tip moved since; one gone is named, the others still go in
+                if gitops.git(root, "branch", "--list", "--contains", landing["head_sha"], base_ref).strip():
+                    continue  # merged into the base by hand: already there, counted nowhere (codex)
+                gitops.git(worktree, "merge", "--no-ff", "-m", f"staging: {BRANCH_PREFIX}{record['slug']}",
+                           landing["head_sha"])
+                merged.append(record["slug"])
+            except gitops.GitError:  # a conflict or another failure: skipped, named, and no other task kept out
+                skipped.append(record["slug"])
+                gitops.git(worktree, "reset", "--hard", "HEAD")  # with or without a merge under way (codex)
+    except Exception as error:  # noqa: BLE001 - staging never fails the land or drop that asked, whatever a record holds
+        return {"branch": staging, "error": str(error), "merged": merged, "skipped": skipped}
+    return {"branch": staging, "merged": merged, "skipped": skipped}
 
 def drop(cwd: Path, slug: str, destroy: bool = False) -> dict[str, Any]:
     """Abandon a task: remove its worktree and branch, keep its record. Work that lives nowhere else (uncommitted,
@@ -329,6 +376,7 @@ def drop(cwd: Path, slug: str, destroy: bool = False) -> dict[str, Any]:
         gitops.git(root, "branch", "-D", task.branch)
     record = {"task": slug, "dropped_at": now(), "lost_work": lost_work, "kept": kept}
     (task_dir(root, slug) / "dropped.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    record["staging"] = refresh_staging(root, task.base_ref)
     return record
 
 

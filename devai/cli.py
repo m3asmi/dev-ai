@@ -96,7 +96,8 @@ def _dispatch(args: argparse.Namespace, cwd: Path) -> tuple[int, str | None, dic
         return commands.clean(cwd, args.yes), None, {"yes": args.yes}
     if args.command == "drop":
         record = commands.drop(cwd, slug := resolve(gitops.main_root(cwd), args.slug), args.destroy)
-        print(f"dropped {slug}" + ("; its unmerged work is gone" if record["lost_work"] else "") + _kept(record))
+        print(f"dropped {slug}" + ("; its unmerged work is gone" if record["lost_work"] else "") + _kept(record)
+              + _staging(record))
         return 0, slug, {"lost_work": record["lost_work"], "kept": len(record["kept"])}
     slug = slug_from(cwd, args.task)
     if args.command == "scope-add":
@@ -128,7 +129,8 @@ def _dispatch(args: argparse.Namespace, cwd: Path) -> tuple[int, str | None, dic
     record = commands.land(cwd, slug, "\n\n".join(args.message) if args.message else None, args.merge)
     print(f"landed {slug} at {record['head_sha'][:12]}" + (" and merged" if record["merged"] else
           f"; merge when ready: git merge --no-ff dev-ai/{slug}") + _kept(record)
-          + "\nonce merged, in the repository: dev-ai clean lists what can go, dev-ai clean --yes removes it")
+          + "\nonce merged, in the repository: dev-ai clean lists what can go, dev-ai clean --yes removes it"
+          + _staging(record))
     return 0, slug, {"merged": record["merged"], "needs_review": len(record["needs_review"]),
                      "review": record["review"], "kept": len(record["kept"])}
 
@@ -136,6 +138,16 @@ def _dispatch(args: argparse.Namespace, cwd: Path) -> tuple[int, str | None, dic
 def _kept(record: dict[str, Any]) -> str:
     return (f"; {len(record['kept'])} ignored file(s) kept under .dev-ai/tasks/{record['task']}/kept: "
             f"{', '.join(record['kept'][:5])}" if record["kept"] else "")
+
+
+def _staging(record: dict[str, Any]) -> str:
+    """One line on `<base>_staging` when the operator has one: what is in it to test, what was skipped, or why not."""
+    staged = record.get("staging")
+    if not staged:
+        return ""
+    skipped = ", ".join(staged.get("skipped") or [])
+    what = f"{len(staged.get('merged', []))} task(s) in it" + (f", skipped: {skipped}" if skipped else "")
+    return f"\nstaging {staged['branch']}: " + (staged["error"] if staged.get("error") else what)
 
 
 def _task_name(args: argparse.Namespace, cwd: Path) -> str | None:
