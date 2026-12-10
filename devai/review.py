@@ -1,7 +1,4 @@
-"""The one model call: an independent review of the exact patch, beside its check.
-
-On the bench a *different* model caught what same-provider stages had passed, hence `_independent`. One attempt:
-anything but a well-formed answer is `unavailable`, and the harness runs the command again."""
+"""Independent review of the exact patch: one model call, one attempt, malformed answers are unavailable."""
 
 from __future__ import annotations
 
@@ -16,7 +13,7 @@ from typing import Any
 from . import gitops
 from .task import Task, TaskError, config, decisions, load, now, patch_of, standing, task_dir, worktree_of, write_review
 
-REVIEWERS, DEFAULT_TIMEOUT_S, RESOLUTIONS = ("codex", "claude", "opencode"), 900, ("confirmed", "refuted")
+REVIEWERS, DEFAULT_TIMEOUT_S, RESOLUTIONS = ("codex", "claude", "opencode", "omp"), 900, ("confirmed", "refuted")
 DEFAULT_EFFORT, QUIET = "high", ("--disable", "plugins", "--disable", "apps")  # codex: they act outside its sandbox
 LOOK = {"*": "deny", "grep": "allow", "glob": "allow", "list": "allow",  # MCP and project tools too (1.18.31)
         "read": {"*": "allow", "*.env": "deny", "*.env.*": "deny"}}  # the last matching rule wins: `*` first
@@ -50,8 +47,10 @@ against the code, shows it wrong; else maintain it. One JSON object, no prose, n
 
 
 def _argv(reviewer: str, worktree: Path, answer: Path, model: str, effort: str) -> list[str]:
-    """Flags of `codex exec` 0.163.0, `claude` 2.1.311, `opencode run` 1.18.31 (2.x: _spawn): read-only, no MCP, no
-    bypass, brief on stdin, model and effort named; opencode's plan agent and READ_ONLY deny writes, stdout answers."""
+    """Read-only, no MCP, brief on stdin, model and effort named."""
+    if reviewer == "omp":
+        return ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools",
+                "--model", model, "--thinking", effort]
     if reviewer == "opencode":
         return ["opencode", "run", "--agent", "plan", "--dir", str(worktree), "-m", model, "--variant", effort]
     if reviewer == "codex":  # each MCP server is turned off by _spawn, which lists them
@@ -62,7 +61,6 @@ def _argv(reviewer: str, worktree: Path, answer: Path, model: str, effort: str) 
 
 
 def _spawn(argv: list[str], brief: str, cwd: Path, timeout_s: int) -> subprocess.CompletedProcess[str]:
-    """The process calls of a review, codex's list of MCP servers first. Tests replace it."""
     env = {key: val for key, val in os.environ.items() if key != "ANTHROPIC_API_KEY"}  # the login, never the key
     env["OPENCODE_CONFIG_CONTENT"], env["PWD"] = READ_ONLY, str(cwd)  # after a project's config; 2.x's directory
     probe = argv[0] == "opencode" and subprocess.run([argv[0], "-v"], cwd=cwd, env=env, capture_output=True, timeout=9)
@@ -153,8 +151,7 @@ def weigh(findings: list[dict[str, Any]]) -> tuple[str, str]:
 
 
 def _independent(task: Task, reviewer: str, model: str) -> None:
-    """Another harness, or the author's naming another model than the recorded one (the owner, 2026-09-20). A model
-    is named every time (2026-09-29): opencode's free default passed the bench's task-072 and 089 with no finding."""
+    """A model is named every time, different from the author's; opencode's free default missed two defects."""
     if not model:
         raise TaskError(f"`{reviewer}` reviews with which model? Name one with --model, never a default.", "no_model")
     if task.author_model and model.rsplit("/", 1)[-1] == task.author_model.rsplit("/", 1)[-1]:
@@ -166,7 +163,6 @@ def _independent(task: Task, reviewer: str, model: str) -> None:
 
 def _call(task: Task, patch: dict[str, Any], directory: Path, reviewer: str, model: str, effort: str,
           questions: str) -> tuple[str, str, float]:
-    """One reviewer, one run, every byte kept: TASK-068 threw the stderr away, evals-oracle-068 overwrote a retry."""
     worktree, base = Path(task.worktree), patch["base_sha"]
     timeout_s = int(config(gitops.main_root(worktree)).get("review_timeout") or DEFAULT_TIMEOUT_S)
     answer, log_path = directory / "review.answer", directory / "review.log"
@@ -189,8 +185,7 @@ def _call(task: Task, patch: dict[str, Any], directory: Path, reviewer: str, mod
 
 def _reexamine(task: Task, patch: dict[str, Any], directory: Path, kept: dict[str, Any], reviewer: str, model: str,
                effort: str) -> dict[str, Any]:
-    """Each refutation goes back to the reviewer, never the operator (2026-10-27: four landed on his word came back as
-    Fixes-tasks). `maintained` confirms it, `withdrawn` settles it, anything else leaves it open."""
+    """Refutations return to the reviewer: maintained confirms, withdrawn settles, anything else stays open."""
     refuted = [item for item in kept["findings"] if item["severity"] in BLOCKING and item["resolution"] == "refuted"]
     claims = "".join(f"\n\nFINDING {n}: {item.get('file', '?')}:{item.get('line', 0)} {item.get('claim', '')}\n"
                      f"Scenario: {item.get('scenario', '')}\nYour evidence: {item.get('evidence', '')}\nRefuted by "
@@ -243,7 +238,6 @@ def run(cwd: Path, slug: str, reviewer: str | None, model: str = "", effort: str
 
 
 def resolve(cwd: Path, slug: str, index: int, resolution: str, evidence: str) -> dict[str, Any]:
-    """One finding of the current patch answered with evidence: `refuted` goes to the reviewer, `confirmed` fails."""
     task = load(root := gitops.main_root(cwd), slug)
     kept = standing(root, slug, patch_of(task, worktree_of(root, task))[0])
     if "voided" in kept:

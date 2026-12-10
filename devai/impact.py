@@ -17,7 +17,7 @@ _DESCRIPTIVE = {".md", ".rst", ".adoc"}
 # AGENTS.override.md ahead of AGENTS.md (codex, reviewing this patch).
 _INSTRUCTIONS = re.compile(
     r"(?i)(?:^|/)(?:agents(?:[.]override)?|claude(?:[.]local)?|gemini|skill|copilot-instructions)[.]md$"
-    r"|(?:^|/)[.](?:claude|codex|cursor|github|opencode|agents)/|[.](?:cursor|windsurf)rules$"
+    r"|(?:^|/)[.](?:claude|codex|cursor|github|opencode|omp|agents)/|[.](?:cursor|windsurf)rules$"
 )
 # The owner's deny list: files that never go to another service, nor into a commit.
 _SECRET_FILE = re.compile(

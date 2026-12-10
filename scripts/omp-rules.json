@@ -1,0 +1,74 @@
+[
+  {
+    "match": "dev-ai land",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai land *",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai drop",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai drop *",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai clean",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai clean *",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai init",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai init *",
+    "approval": "prompt"
+  },
+  {
+    "match": "dev-ai status",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai status *",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai start",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai start *",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai check",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai check *",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai scope-add",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai scope-add *",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai review",
+    "approval": "allow"
+  },
+  {
+    "match": "dev-ai review *",
+    "approval": "allow"
+  }
+]

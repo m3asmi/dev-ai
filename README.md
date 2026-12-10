@@ -1,7 +1,7 @@
 # dev-ai
 
 Contain the work, prove the patch. A small deterministic tool for one developer
-working with frontier models (Claude Code, Codex). It does not plan,
+working with frontier models (Claude Code, Codex, OpenCode, oh-my-pi). It does not plan,
 execute or route models: the harness does that. It keeps four promises. MIT licence (`LICENSE`).
 
 | Promise | How |
@@ -13,7 +13,7 @@ execute or route models: the harness does that. It keeps four promises. MIT lice
 
 ## Quick start
 
-You need Python 3.10 or later, git, and Claude Code, codex or opencode. The review is read by another
+You need Python 3.10 or later, git, and Claude Code, codex, opencode or oh-my-pi (`omp`). The review is read by another
 harness when one is installed, else by yours with another model.
 
 ```
@@ -23,7 +23,7 @@ cd ~/my-project && dev-ai init --test-command "pytest -q"   # the command that r
 ```
 
 Then, in your harness, from that repository: `/dev-ai <what you want done>` (`$dev-ai` in codex, `@dev-ai` in
-opencode). The skill carries the task through `start`, `check`, `review` and `land`; `docs/howto.md` walks through
+opencode, `/skill:dev-ai` in oh-my-pi). The skill carries the task through `start`, `check`, `review` and `land`; `docs/howto.md` walks through
 one. Claude Code reads `AGENTS.md` only where no `CLAUDE.md` stands: a `CLAUDE.md` of yours starts with
 `@AGENTS.md`, or the note `init` wrote goes unread. A defect in dev-ai: open a GitHub issue with the exact command
 and the message it printed.
@@ -71,9 +71,11 @@ branch only, as does a task from before mandates. Push and deployment are never 
 
 `dev-ai review` is the one model call in the tool. Another harness than the author's
 reads the exact patch, read-only, once, beside the check: `--author claude` is read by codex,
-codex by claude, opencode by codex unless `--reviewer` names another, its `--model` named every time, a harness's default being nobody's choice; the author's
+codex by claude, opencode and omp by codex unless `--reviewer` names another, its `--model` named every time, a harness's default being nobody's choice; the author's
 own harness only with a model other than the recorded `--author-model`, which is refused everywhere. With no
 `--reviewer` and the other harness's CLI not on `PATH`, the author's own harness reviews, under that same rule.
+For oh-my-pi: `dev-ai review --reviewer omp --model <provider/model> --effort high`. Its headless run receives the
+brief on stdin with `--no-tools`, leaving the launcher's approval policy in effect.
 It answers in JSON, each finding with a file, a line, the failure scenario and
 the evidence, and `dev-ai` computes the verdict: a `critical` or `high` finding
 is `pending` until `review --resolve` records it `confirmed` (the patch fails;
@@ -110,7 +112,12 @@ and runs any command no rule asks about: `"dev-ai land *": "ask"`, `drop`, `clea
 `~/.config/opencode/opencode.json` right after his last rule that allows the verb, as its last matching rule wins, so
 every later rule of his still wins; none where his rules ask or deny it, his own key for it kept, an `opencode.jsonc` or another shape left as it is and said. `init` writes no
 rule in a repository: Claude's trust prompt warned on every one that held them (the owner, 2026-11-04), and codex
-read none it did not trust. Whatever the harness, run each `dev-ai` command bare: behind `cd …&&`, `env`, a
+read none it did not trust. oh-my-pi: the installer offers `scripts/omp-rules.json` as global `bash.patterns`,
+using `omp config` for the default profile only when the native rule list is empty; it leaves existing custom rules
+untouched and reports them. In a custom profile or existing list, merge these rules yourself, keeping your stricter
+rules first: OMP uses first-match order. Bare `land`, `drop`, `clean` and `init` and their arguments prompt.
+These patterns govern the bash tool, not a sandbox; keep `tools.approval.eval` at `prompt` or `deny` if using eval.
+Whatever the harness, run each `dev-ai` command bare: behind `cd …&&`, `env`, a
 redirect or `&`, no rule matches it, and Claude Code's sandbox keeps a call with a `cd` or a redirect.
 
 ## Install
@@ -124,8 +131,9 @@ reinstall keeps this choice when the installed rules still match the known manag
 `--prompt-land` restores the default prompt; both flags explicitly opt in, including with `--managed`. A custom rule or symlink is left
 untouched for the operator to update. It links
 the main checkout's `bin/dev-ai` onto `PATH` as `dev-ai`, copies `docs/skill.md` from `main`'s commit
-where Claude Code, codex (`~/.agents/skills`, its docs) and opencode (`~/.config/opencode/skills`) read skills:
-`/dev-ai`, `$dev-ai` in codex, `@dev-ai` in opencode, is the one entry point; beside it `skills/frame-task`, which
+where Claude Code, codex (`~/.agents/skills`, its docs), opencode (`~/.config/opencode/skills`) and oh-my-pi
+(`~/.omp/agent/skills`, default profile) read skills:
+`/dev-ai`, `$dev-ai` in codex, `@dev-ai` in opencode, `/skill:dev-ai` in oh-my-pi, is the one entry point; beside it `skills/frame-task`, which
 frames a task before `start`. It deletes nothing: what an earlier release wrote stays where it is,
 the operator's to remove. At the command's path it replaces nothing either: whatever stands there, but the link
 an install wrote (an earlier one's, to `dev-ai.stable`, is re-pointed, that worktree named for him to remove), is refused, his to move; a skill or rules file of his that is a link is left, said. It adds each harness's rules (Permissions). It names rtk and context-mode when absent,

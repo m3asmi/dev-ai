@@ -31,7 +31,7 @@ def install(repo: Path, home: Path, tmp_path: Path, *args: str, path: str = "",
 def home(repo: Path, tmp_path: Path) -> Path:
     """main with the script and the skill, no tag; a HOME with Claude Code, codex and opencode as a release left it."""
     (repo / "scripts").mkdir()
-    for source in (INSTALL_SCRIPT, CODEX_RULES, ALLOW_LAND_RULES):
+    for source in (INSTALL_SCRIPT, CODEX_RULES, ALLOW_LAND_RULES, ROOT / "scripts/omp-rules.json"):
         shutil.copy(source, repo / "scripts" / source.name)
     for skill in (repo / "docs" / "skill.md", repo / "skills" / "frame-task" / "SKILL.md"):
         skill.parent.mkdir(parents=True), skill.write_text(f"# the skill in {skill.parent.name}\n", encoding="utf-8")
@@ -236,3 +236,29 @@ def test_permissions_and_optional_tools_can_be_omitted(repo: Path, home: Path, t
         assert (home / path).is_dir() == managed
     assert settings.read_bytes() == original
     assert {name: value for name, value in snapshot(opencode).items() if "/skills" not in name} == before
+
+
+def test_omp_installs_skills_and_rules_without_replacing_custom_policy(repo: Path, home: Path, tmp_path: Path) -> None:
+    agent = home / ".omp/agent"
+    agent.mkdir(parents=True)
+    state, omp = agent / "policy.json", tmp_path / "bin/omp"
+    state.write_text("{}")
+    omp.write_text('#!/bin/sh\n[ "$1" = config ] || exit 1\np="$HOME/.omp/agent"\ncase "$2" in\n'
+                   'path) echo "$p";; list) cat "$p/policy.json";; set)\n'
+                   'printf \'{"bash.patterns":{"value":%s}}\\n\' "$4" > "$p/policy.json";; *) exit 1;; esac\n')
+    omp.chmod(0o755)
+    path = f"{omp.parent}{os.pathsep}{os.environ['PATH']}"
+    before = snapshot(home)
+    assert install(repo, home, tmp_path, "--dry-run", "--yes", path=path).returncode == 0 and snapshot(home) == before
+    assert install(repo, home, tmp_path, "--managed", path=path).returncode == 0 and state.read_text() == "{}"
+    assert all((agent / "skills" / name / "SKILL.md").is_file() for name in ("dev-ai", "frame-task"))
+    assert install(repo, home, tmp_path, "--yes", path=path).returncode == 0
+    rules = json.loads(state.read_text())["bash.patterns"]["value"]
+    assert {r["match"]: r["approval"] for r in rules} == {f"dev-ai {verb}{suffix}": decision for decision, verbs in
+        (("prompt", ("land", "drop", "clean", "init")), ("allow", ("status", "start", "check", "scope-add", "review")))
+        for verb in verbs for suffix in ("", " *")}
+    before = snapshot(home)
+    assert install(repo, home, tmp_path, "--yes", path=path).returncode == 0 and snapshot(home) == before
+    custom = '{"bash.patterns":{"value":[{"match":"dev-ai *","approval":"deny"}]}}'
+    state.write_text(custom)
+    assert install(repo, home, tmp_path, "--yes", path=path).returncode == 0 and state.read_text() == custom
