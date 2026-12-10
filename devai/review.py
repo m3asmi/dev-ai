@@ -47,7 +47,6 @@ against the code, shows it wrong; else maintain it. One JSON object, no prose, n
 
 
 def _argv(reviewer: str, worktree: Path, answer: Path, model: str, effort: str) -> list[str]:
-    """Read-only, no MCP, brief on stdin, model and effort named."""
     if reviewer == "omp":
         return ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools",
                 "--model", model, "--thinking", effort]
@@ -85,7 +84,6 @@ def _ask(argv: list[str], brief: str, worktree: Path, timeout_s: int) -> tuple[s
 
 
 def _brief(task: Task, patch: dict[str, Any], worktree: Path, spec: str, base: str, questions: str) -> str:
-    """Goal, decisions, scope, what needs the review, questions, then the whole patch, deletions included."""
     spec, scope = spec.strip(), [f"- {path}" for path in task.scope_paths] + [  # a decision: settled, not to raise
         f"- {'widened' if e['added'] else 'decided'} on {e['at']}: {', '.join(e['added']) or 'settled'} ({e['reason']})"
         for e in task.scope_history]
@@ -140,7 +138,6 @@ def _answers(text: str, count: int) -> list[tuple[str, str]] | None:
 
 
 def weigh(findings: list[dict[str, Any]]) -> tuple[str, str]:
-    """fail on a confirmed blocker; pending while one awaits evidence, then the reviewer once refuted; else pass."""
     resolutions = {finding.get("resolution") for finding in findings if finding["severity"] in BLOCKING}
     if "confirmed" in resolutions:
         return "fail", "a confirmed critical or high finding: fix it, then check and review again."
@@ -185,7 +182,6 @@ def _call(task: Task, patch: dict[str, Any], directory: Path, reviewer: str, mod
 
 def _reexamine(task: Task, patch: dict[str, Any], directory: Path, kept: dict[str, Any], reviewer: str, model: str,
                effort: str) -> dict[str, Any]:
-    """Refutations return to the reviewer: maintained confirms, withdrawn settles, anything else stays open."""
     refuted = [item for item in kept["findings"] if item["severity"] in BLOCKING and item["resolution"] == "refuted"]
     claims = "".join(f"\n\nFINDING {n}: {item.get('file', '?')}:{item.get('line', 0)} {item.get('claim', '')}\n"
                      f"Scenario: {item.get('scenario', '')}\nYour evidence: {item.get('evidence', '')}\nRefuted by "
