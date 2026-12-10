@@ -120,4 +120,4 @@ def test_no_model_is_called_outside_the_review() -> None:
         if path.name == "review.py":
             continue
         text = path.read_text(encoding="utf-8")
-        assert not re.search(r"""["'](?:claude|codex|gemini|opencode)["']\s*,\s*["']-""", text), path.name
+        assert not re.search(r"""["'](?:claude|codex|gemini|opencode|omp)["']\s*,\s*["']-""", text), path.name

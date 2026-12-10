@@ -15,7 +15,7 @@ from . import gitops, impact
 BRANCH_PREFIX = "dev-ai/"
 STATE_DIR = ".dev-ai"
 MAX_SPEC_LINES = 80  # the cap is the point: dev-pipeline's per-task contracts ran to hundreds of lines
-AUTHORS = ("claude", "codex", "opencode", "human")  # who may open a task; one on record loads whoever wrote it
+AUTHORS = ("claude", "codex", "opencode", "omp", "human")  # who may open a task; one on record loads whoever wrote it
 DELIVERIES = ("merge", "commit")  # the mandate `land` obeys: merge into the base, or commit on the branch only
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _NUMBER = re.compile(r"^(?:task[-_]?)?0*([0-9]{1,6})$", re.IGNORECASE)  # 7, 007, task-007, TASK-7
