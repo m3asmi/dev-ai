@@ -218,9 +218,8 @@ def test_a_review_names_its_model_and_opencode_reviews_read_only(
     assert cli.main(["review", "--reviewer", reviewer, "--model", "openai/gpt-6-sol"], cwd=worktree) == 0
     argv = calls[0][0]
     if reviewer == "omp":
-        assert argv == ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools", "--tools",
-                        "read,grep,glob", "--approval-mode", "always-ask", "--model", "openai/gpt-6-sol",
-                        "--thinking", "high"]
+        assert argv == ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools",
+                        "--model", "openai/gpt-6-sol", "--thinking", "high"]
     else:
         assert argv[:4] == ["opencode", "run", "--agent", "plan"] and argv[argv.index("--dir") + 1] == str(worktree)
         assert argv[-4:] == ["-m", "openai/gpt-6-sol", "--variant", "high"] and "--auto" not in argv

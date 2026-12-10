@@ -74,8 +74,8 @@ reads the exact patch, read-only, once, beside the check: `--author claude` is r
 codex by claude, opencode and omp by codex unless `--reviewer` names another, its `--model` named every time, a harness's default being nobody's choice; the author's
 own harness only with a model other than the recorded `--author-model`, which is refused everywhere. With no
 `--reviewer` and the other harness's CLI not on `PATH`, the author's own harness reviews, under that same rule.
-For oh-my-pi: `dev-ai review --reviewer omp --model <provider/model> --effort high`. Its headless run uses
-`--no-tools --tools read,grep,glob`, no MCP or extensions, and `--approval-mode always-ask`.
+For oh-my-pi: `dev-ai review --reviewer omp --model <provider/model> --effort high`. Its headless run receives the
+brief on stdin with `--no-tools`, leaving the launcher's approval policy in effect.
 It answers in JSON, each finding with a file, a line, the failure scenario and
 the evidence, and `dev-ai` computes the verdict: a `critical` or `high` finding
 is `pending` until `review --resolve` records it `confirmed` (the patch fails;

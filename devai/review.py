@@ -47,10 +47,10 @@ against the code, shows it wrong; else maintain it. One JSON object, no prose, n
 
 
 def _argv(reviewer: str, worktree: Path, answer: Path, model: str, effort: str) -> list[str]:
-    """Read-only, no MCP, brief on stdin, model and effort named; OMP's --no-tools restricts to --tools."""
+    """Read-only, no MCP, brief on stdin, model and effort named."""
     if reviewer == "omp":
-        return ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools", "--tools", "read,grep,glob",
-                "--approval-mode", "always-ask", "--model", model, "--thinking", effort]
+        return ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools",
+                "--model", model, "--thinking", effort]
     if reviewer == "opencode":
         return ["opencode", "run", "--agent", "plan", "--dir", str(worktree), "-m", model, "--variant", effort]
     if reviewer == "codex":  # each MCP server is turned off by _spawn, which lists them
