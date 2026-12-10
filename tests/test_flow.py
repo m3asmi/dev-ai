@@ -66,9 +66,7 @@ def test_start_opens_a_branch_and_a_worktree_under_the_state_dir(repo: Path) -> 
 
 
 def test_start_refuses_a_bad_name_an_unserved_or_nameless_author_and_a_duplicate(repo: Path) -> None:
-    """The author's model: on 2026-09-20 (init-command, harness-commands) codex and opencode were
-    unavailable and the fallback to the author's own harness was refused, the task having recorded
-    no model to be other than; 12 of 35 tasks here lacked it. A human author has none to name."""
+    """On 2026-09-20, unnamed authors lost fallback review; a human has no model."""
     with pytest.raises(TaskError, match="not a task name"):
         commands.start(repo, "Bad Name", "g", ["src"], None, "claude", author_model="m")
     with pytest.raises(TaskError, match="--author-model") as nameless:
@@ -78,9 +76,9 @@ def test_start_refuses_a_bad_name_an_unserved_or_nameless_author_and_a_duplicate
     with pytest.raises(SystemExit):  # argparse knows the authors there are
         cli.main(["start", "ok", "--goal", "g", "--paths", "src", "--author", "cursor", "--author-model", "m"], repo)
     assert not (repo / ".dev-ai/tasks/ok").exists()
-    # the owner, 2026-10-27: opencode is a harness like claude and codex again, its model named
-    assert cli.main(["start", "by-oc", "--goal", "g", "--paths", "src", "--author", "opencode", "--author-model",
-                     "openai/gpt-6-sol"], repo) == 0 and load(repo, "by-oc").author == "opencode"
+    for author in ("opencode", "omp"):
+        assert cli.main(["start", f"by-{author}", "--goal", "g", "--paths", "src", "--author", author, "--author-model",
+                         "openai/gpt-6-sol"], repo) == 0 and load(repo, f"by-{author}").author == author
     open_task(repo)
     with pytest.raises(TaskError, match="already exists"):
         open_task(repo)
@@ -190,9 +188,7 @@ def test_the_timeout_ends_what_ignores_sigterm_and_bears_a_group_already_gone(
 
 def test_a_patch_that_moves_under_the_tests_is_not_a_tested_patch_and_stops_them(
         repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point 6c (2026-11-06): 264 of 345 checks that ended `patch_moved` had passing tests, run to their end after
-    the move; in 92 % a review had ended meanwhile and its finding was being fixed. The check stops at the move, and
-    what moved stays where it was written: a pre-commit fixer's fix, and the next check passes."""
+    """Point 6c: 264/345 moved patches ran tests to their end; stop instead and retain the edit."""
     monkeypatch.setattr(testgate, "POLL_S", 0.2)
     set_test_command(repo, "echo generated > src/app.py && sleep 30")
     worktree = open_task(repo)
@@ -205,9 +201,7 @@ def test_a_patch_that_moves_under_the_tests_is_not_a_tested_patch_and_stops_them
 
 
 def test_committing_inside_the_worktree_is_not_a_change_to_the_patch(repo: Path) -> None:
-    """The evidence binds to the patch's content, not to git's index. Committing a new file moved it
-    out of `ls-files --others` and into `git diff`, and the old fingerprint hashed the two differently:
-    a passing check and its review were thrown away for nothing on tasks 005 and 010, 2026-09-20."""
+    """Tasks 005 and 010: committing an untracked file must not invalidate identical evidence."""
     worktree = open_task(repo, paths=("src/*",))
     fix_answer(worktree)
     (worktree / "src" / "extra.py").write_text("x = 1\n", encoding="utf-8")  # untracked, part of the patch
@@ -234,7 +228,6 @@ def test_the_fingerprint_separates_patches_that_differ(repo: Path) -> None:
     (worktree / "src" / "legacy.py").unlink()  # a path the patch deletes is read without raising
     deleted = gitops.fingerprint(worktree, base)
     assert deleted != fixed and "src/legacy.py" in gitops.changed_files(worktree, base)
-    # A link is bound by where it points, never by what it points at: reading the target instead gave
     # a file and a link to a twin of it the same hash, so a check of the file stood for the link.
     (worktree / "src" / "twin.py").write_text("def answer():\n    return 42\n", encoding="utf-8")
     both = gitops.fingerprint(worktree, base)
@@ -251,17 +244,16 @@ def test_the_fingerprint_separates_patches_that_differ(repo: Path) -> None:
 
 
 def test_every_change_but_descriptive_documentation_needs_a_review(repo: Path) -> None:
-    """The word list this replaces fired on `token` and not on `jeton`, and saw no guard removed:
-    b2539df of this repository took a confirmation out and was classified neutral. Now the paths
-    decide, whatever the lines say: only descriptive documentation lands on its tests alone."""
+    """Paths decide review, including instruction files and a guard removed (b2539df)."""
     worktree = open_task(repo, paths=("*",))
-    for path in ("README.md", "docs/notes.rst", "AGENTS.md", "AGENTS.override.md", "docs/skill.md",
-                 ".claude/settings.json", "src/droits_acces.py", "dev-ai.json", "requirements.txt"):
+    for path in ("README.md", "docs/notes.rst", "AGENTS.md", "AGENTS.override.md", "docs/skill.md", "dev-ai.json",
+                 ".claude/settings.json", ".omp/rules/review.md", "src/droits_acces.py", "requirements.txt"):
         (worktree / path).parent.mkdir(parents=True, exist_ok=True)
         (worktree / path).write_text("x\n", encoding="utf-8")
     checked = commands.check(worktree, "fix-answer")
-    assert checked["needs_review"] == [".claude/settings.json", "AGENTS.md", "AGENTS.override.md", "dev-ai.json",
-                                       "docs/skill.md", "requirements.txt", "src/droits_acces.py"]
+    assert checked["needs_review"] == [".claude/settings.json", ".omp/rules/review.md", "AGENTS.md",
+                                       "AGENTS.override.md", "dev-ai.json", "docs/skill.md", "requirements.txt",
+                                       "src/droits_acces.py"]
     sh(worktree, "git", "checkout", "--", "dev-ai.json")
     for path in checked["changed_files"]:
         if path != "dev-ai.json":
@@ -423,9 +415,7 @@ def test_land_merge_checks_the_main_checkout_before_committing_anything(repo: Pa
 
 
 def test_land_merge_refuses_where_the_patch_would_overwrite_an_ignored_file_or_directory(repo: Path) -> None:
-    """git refuses to overwrite an untracked file and silently overwrites an ignored one: a `.env` left in the main
-    checkout is exactly the file a patch must never replace unasked. Codex, reviewing this patch, showed the same loss
-    for an ignored file where the patch puts a directory, and an ignored directory where it puts a file."""
+    """Git overwrites ignored files; collisions must include ancestor and descendant paths."""
     (repo / ".git" / "info" / "exclude").write_text("docs/local.md\nnotes.md\nbuild\n", encoding="utf-8")  # shared
     worktree = open_task(repo, paths=("docs", "notes.md", "build"))
     for path in ("docs/local.md", "notes.md", "build/out.md"):
@@ -446,9 +436,7 @@ def test_land_merge_refuses_where_the_patch_would_overwrite_an_ignored_file_or_d
 
 
 def test_the_three_landing_guards_no_task_had_yet_met_fire_and_name_themselves(repo: Path) -> None:
-    """`wrong_branch` is the one that matters: without it `--merge` merges the task branch into
-    whatever branch the main checkout happens to be sitting on. All three were registered kinds the
-    budget test proved used, and the log of both repositories showed none of them had ever fired."""
+    """Wrong branch could merge into an unintended base; exercise all three registered blockers."""
     worktree = open_task(repo, paths=("README.md",))
     note(worktree)
     commands.check(worktree, "fix-answer")
@@ -499,9 +487,7 @@ def test_drop_destroys_work_that_lives_nowhere_else_only_when_told_to(repo: Path
 
 def test_drop_with_nothing_to_lose_asks_nothing_keeps_the_ignored_files_that_are_no_cache_and_runs_again(
     repo: Path) -> None:
-    """`git worktree remove` deletes an ignored file without a word, and a `.env` copied in to run
-    the suite is not regenerable; a cache is in every checked worktree, so refusing would fire every
-    time. The file is kept under the task's record, the cache goes, nobody is asked."""
+    """Git drops ignored files silently; preserve non-caches, remove regenerable files."""
     worktree = open_task(repo)
     ignored_files(worktree)
     record = commands.drop(repo, "fix-answer")
@@ -733,9 +719,7 @@ def test_init_prepares_a_repository_once_and_keeps_what_is_there(
 
 
 def test_init_never_writes_through_a_symlink_and_a_mention_is_not_the_heading(tmp_path: Path) -> None:
-    """Codex, reviewing this command: an `AGENTS.md` linked to a shared file outside the checkout would
-    have received the note, as the operator's own `~/.claude/CLAUDE.md` links into a vault; and a
-    sentence quoting the heading read as the section itself."""
+    """A linked AGENTS.md must not change a shared target; a mention is not the section heading."""
     linked = tmp_path / "linked"
     linked.mkdir()
     sh(linked, "git", "init", "-q", "-b", "main")

@@ -115,6 +115,7 @@ devai/testgate.py   host test run
 devai/review.py     the one model call: another harness reviews the patch, beside its check; findings resolved
 scripts/install.sh  links the main checkout's command, copies main's skill, the one entry point; each harness's user rules
 scripts/dev-ai.rules  codex's rules, copied to ~/.codex/rules/ by the installer
+scripts/omp-rules.json  oh-my-pi's native bash approval patterns
 scripts/clean-worktrees.sh, drop-test-dbs.sh  what `dev-ai clean` runs, per project by arguments; dry run unless --yes
 tests/              test_flow.py, test_review.py, test_install.py, test_cleanup.py (behaviour), test_budget.py
 ```

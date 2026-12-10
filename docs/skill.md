@@ -1,6 +1,6 @@
 ---
 name: dev-ai
-description: Carry one task through dev-ai to the end in a migrated repository: open or resume it, work in its worktree, check, have another harness review the patch, resolve its findings with evidence, land within the mandate. Trigger with /dev-ai, or $dev-ai in codex.
+description: Carry one task through dev-ai to the end in a migrated repository: open or resume it, work in its worktree, check, have another harness review the patch, resolve its findings with evidence, land within the mandate. Trigger with /dev-ai, $dev-ai in codex, or /skill:dev-ai in oh-my-pi.
 ---
 
 # dev-ai task
@@ -23,7 +23,7 @@ of dev-ai's, is where the operator says yes or no. Never a trust bypass, never a
    the next step. Resume the task named in the arguments, or open one. Seven paths or more:
    before `start`, offer a split by `frame-task`; refused, have the operator switch the session
    to `high` first. Then `dev-ai start <slug> --goal "<what done means>" --paths <files it may touch>
-   --author <claude|codex|opencode> --author-model <id> --author-effort <level>
+   --author <claude|codex|opencode|omp> --author-model <id> --author-effort <level>
    [--delivery merge|commit] [--spec <file>]`. `--author` is the harness you are,
    `--author-model` the model that writes the patch, its full id, a delegated worker's
    when one does; `start` refuses a task without it. They decide who may review, and

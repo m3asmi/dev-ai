@@ -61,9 +61,7 @@ def land(worktree: Path) -> dict[str, Any]:
 
 def test_the_reviewer_runs_on_the_harness_login_never_on_an_api_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Task 021, 2026-09-21: `ANTHROPIC_API_KEY` sat in the environment, `claude` let it overrule the claude.ai
-    login, the key was at its usage limit, and both claude reviews were unavailable in six seconds. The owner:
-    "not the API key, the session". A fake command stands for the CLI; the rest of the environment stays."""
+    """Task 021: the Anthropic key overrode the login and hit its limit; a fake CLI checks the environment."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-for-the-test")
     monkeypatch.setenv("SOME_OTHER_VARIABLE", "kept")
     (fake := tmp_path / "opencode").write_text(  # its version only to a probe run under the review's env
@@ -75,7 +73,6 @@ def test_the_reviewer_runs_on_the_harness_login_never_on_an_api_key(
         seen = review._spawn(review._argv("opencode", tmp_path, tmp_path, "m", "high"), "", tmp_path, 9).stdout
         assert seen.startswith(f"run --agent plan {tail}\n") and f"\nPWD={tmp_path}\n" in seen
     assert "ANTHROPIC_API_KEY" not in seen and "SOME_OTHER_VARIABLE=kept" in seen
-    # opencode has no read-only flag: its config, read after the project's, denies what writes or reaches out
     config = json.loads(next(line for line in seen.splitlines() if line.startswith("OPENCODE_CONFIG_CONTENT="))[24:])
     allowed = {tool for tool, rule in config["permission"].items() if rule != "deny"}
     assert list(config["permission"])[0] == "*" and allowed == {"read", "grep", "glob", "list"}  # MCP tools denied
@@ -84,8 +81,7 @@ def test_the_reviewer_runs_on_the_harness_login_never_on_an_api_key(
 
 
 def test_the_codex_reviewer_runs_with_each_mcp_server_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An operations repository, 2026-10-27: codex's reviewer ran context-mode's ctx_execute, which sourced
-    the patched script outside codex's read-only sandbox. A fake `codex` stands for the real one."""
+    """Codex's MCP context-mode once executed the patch outside the read-only sandbox (2026-10-27)."""
     fake = tmp_path / "codex"
     fake.write_text('#!/bin/sh\n[ "$*" = "--disable plugins --disable apps mcp list --json" ] && { [ "$LISTED" = slow '
                     '] && exec sleep 9; [ "$LISTED" != fail ] && echo "$LISTED"; exit; }\necho "$@" | tee ran\n',
@@ -106,7 +102,8 @@ def test_the_codex_reviewer_runs_with_each_mcp_server_off(tmp_path: Path, monkey
 
 
 @pytest.mark.parametrize(("author", "reviewer", "read_only"),
-    [("claude", "codex", "read-only"), ("codex", "claude", "plan"), ("human", "codex", "read-only")])
+    [("claude", "codex", "read-only"), ("codex", "claude", "plan"), ("human", "codex", "read-only"),
+     ("omp", "codex", "read-only")])
 def test_the_other_harness_reviews_the_checked_patch_read_only(
     repo: Path, monkeypatch: pytest.MonkeyPatch, author: str, reviewer: str, read_only: str) -> None:
     worktree = reviewable_task(repo, author)
@@ -126,19 +123,18 @@ def test_the_other_harness_reviews_the_checked_patch_read_only(
     assert "name it" in (repo / REVIEW_MD).read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("author", ["claude", "omp"])
 def test_with_no_other_harness_on_path_the_authors_own_reviews_with_another_model(
-    repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A machine with Claude Code alone: codex is not on PATH, so claude reviews, under a model not the author's."""
-    worktree = reviewable_task(repo)
+    repo: Path, monkeypatch: pytest.MonkeyPatch, author: str) -> None:
+    worktree = reviewable_task(repo, author)
     calls = reviewer_says(monkeypatch, PASS)
-    monkeypatch.setattr(review.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
-    assert ask(worktree)["reviewer"] == "claude" and calls[0][0][0] == "claude"
+    monkeypatch.setattr(review.shutil, "which", lambda name: f"/usr/bin/{author}" if name == author else None)
+    assert ask(worktree)["reviewer"] == author and calls[0][0][0] == author
 
 
 def test_the_reviewer_judges_against_the_short_spec_recorded_at_start(
     repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """On the bench the serious catches were breaches of declared invariants, and that contract
-    also cost hours per task: so a spec is optional, short, and fixed when the task opens."""
+    """The spec is optional, short, and fixed at task start."""
     spec = repo.parent / "spec.md"
     spec.write_text("INV-1: only its owner reads a record\n" * 81, encoding="utf-8")
     with pytest.raises(TaskError, match="80 at most") as too_long:
@@ -195,9 +191,7 @@ def test_a_task_without_a_spec_gets_a_brief_without_one_but_with_its_dated_decis
 
 def test_an_untracked_binary_reaches_the_reviewer_by_name_and_size_never_decoded(
     repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Task 229, 2026-10-04: 64 untracked screenshots, 5.1 MB decoded into the brief, which codex and
-    claude both refused; the review stayed unavailable and land refused the task. Binary is git's rule: a NUL
-    among the first 8 000 bytes, where a PNG's header puts one."""
+    """Task 229: 64 screenshots made a 5.1 MB brief unavailable; report binary names and sizes."""
     task = commands.start(repo, "fix-answer", "make the answer right", ["src/"], None, "claude",
                           author_model="claude-opus-5")
     worktree = Path(task.worktree)
@@ -210,11 +204,10 @@ def test_an_untracked_binary_reaches_the_reviewer_by_name_and_size_never_decoded
     assert "--- new untracked file: src/late.txt\naaa" in brief
 
 
-def test_a_review_names_its_model_and_opencode_reviews_read_only(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bench, the 405 review runs read on 2026-09-29: codex raised a blocking finding in 67 % of its runs,
-    claude reading claude in 17 %, opencode on its default free model in 11 %, and that model passed task-072
-    and task-089 with no finding. The owner: a model is named on every review. On 2026-10-27 he took opencode
-    back as a harness like the others, its model named too."""
+@pytest.mark.parametrize("reviewer", ["opencode", "omp"])
+def test_a_review_names_its_model_and_opencode_reviews_read_only(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str) -> None:
+    """A model is named every time: a free default missed defects on tasks 072 and 089."""
     worktree = reviewable_task(repo)
     calls = reviewer_says(monkeypatch, PASS)
     for unnamed in ({}, {"reviewer": "codex"}):
@@ -222,16 +215,20 @@ def test_a_review_names_its_model_and_opencode_reviews_read_only(repo: Path, mon
             review.run(worktree, "fix-answer", **{"reviewer": None} | unnamed)
         assert refused.value.kind == "no_model" and "--model" in str(refused.value)
     assert calls == [] and not (repo / ".dev-ai/tasks/fix-answer/review.json").exists()  # no model was called
-    assert cli.main(["review", "--reviewer", "opencode", "--model", "openai/gpt-6-sol"], cwd=worktree) == 0
-    argv = calls[0][0]  # the plan agent, asks refused without --auto, the brief on stdin, the answer on stdout
-    assert argv[:4] == ["opencode", "run", "--agent", "plan"] and argv[argv.index("--dir") + 1] == str(worktree)
-    assert argv[-4:] == ["-m", "openai/gpt-6-sol", "--variant", "high"] and "--auto" not in argv
+    assert cli.main(["review", "--reviewer", reviewer, "--model", "openai/gpt-6-sol"], cwd=worktree) == 0
+    argv = calls[0][0]
+    if reviewer == "omp":
+        assert argv == ["omp", "-p", "--no-session", "--no-title", "--no-skills", "--no-tools", "--tools",
+                        "read,grep,glob", "--approval-mode", "always-ask", "--model", "openai/gpt-6-sol",
+                        "--thinking", "high"]
+    else:
+        assert argv[:4] == ["opencode", "run", "--agent", "plan"] and argv[argv.index("--dir") + 1] == str(worktree)
+        assert argv[-4:] == ["-m", "openai/gpt-6-sol", "--variant", "high"] and "--auto" not in argv
     assert json.loads((repo / ".dev-ai/tasks/fix-answer/review.json").read_text(encoding="utf-8"))["verdict"] == "pass"
 
 
 def test_a_review_recorded_before_models_were_named_still_stands(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The evidence is bound to the patch, not to the rule of the day: a task in flight, passed by a
-    reviewer nobody named a model for, lands as it would have."""
+    """A legacy review remains valid for the exact patch."""
     worktree = reviewable_task(repo)
     reviewer_says(monkeypatch, PASS)
     ask(worktree)
@@ -334,7 +331,7 @@ def test_an_unavailable_review_names_every_way_out_that_is_left(repo: Path, monk
     task_path.write_text(json.dumps({**task, "author_model": ""}), encoding="utf-8")  # opened before it was required
     stuck = ask(worktree, "codex")
     assert stuck["verdict"] == "unavailable" and "--reviewer claude" not in stuck["reason"]  # no model to differ
-    assert "--reviewer opencode --model <id>" in stuck["reason"]  # the third harness is left
+    assert all(f"--reviewer {name} --model <id>" in stuck["reason"] for name in ("opencode", "omp"))
     task_path.write_text(json.dumps({**task, "author": "human", "author_model": ""}), encoding="utf-8")
     assert "--reviewer claude --model <id>" in ask(worktree, "codex")["reason"]  # another harness, its model named
     task_path.write_text(json.dumps({**task, "author_model": "claude-opus-5"}), encoding="utf-8")
@@ -343,9 +340,7 @@ def test_an_unavailable_review_names_every_way_out_that_is_left(repo: Path, monk
 
 def test_a_reviewer_that_explains_itself_before_answering_is_still_a_review(
     repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bench, evals-oracle-068: claude answered `pass` after a paragraph and inside a fence, the
-    run read `unavailable`, and the retry cost a second round-trip. An object carrying a verdict is
-    an answer wherever it sits; among several, the most blocking one, then the last of equals."""
+    """evals-oracle-068: prose/fences are valid; among JSON verdicts the most blocking, then last, stands."""
     worktree = reviewable_task(repo)
     reviewer_says(
         monkeypatch,
@@ -507,7 +502,7 @@ def test_a_review_stands_on_a_moved_base_while_the_files_it_read_are_the_same(
 
 def test_an_unavailable_review_blocks_and_a_retry_with_the_other_reviewer_unblocks(
     repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No fallback chain and no ledger: the operator re-runs the command, as often as needed."""
+    """Retry explicitly with another harness; no fallback chain."""
     worktree = reviewable_task(repo)
     reviewer_says(monkeypatch, "garbage")
     ask(worktree)
@@ -540,7 +535,6 @@ def test_the_reviewer_is_another_harness_and_never_a_model_known_to_be_the_autho
     assert prefixed.value.kind == "same_reviewer" and calls == []
     result = ask(worktree, "codex", "gpt-6-astra")
     assert calls[0][0][calls[0][0].index("-m") + 1] == "gpt-6-astra" and calls[0][0][-1] == "-"
-    # the effort is asked too, high unless named: codex's own config said low (the owner, 2026-10-02)
     assert calls[0][0][calls[0][0].index("-c") + 1] == 'model_reasoning_effort="high"'
     assert result["requested_model"] == "gpt-6-astra" and result["observed_model"] == ""
     assert result["requested_effort"] == "high"
@@ -580,9 +574,7 @@ def test_cli_review_exits_by_verdict_resolves_by_number_and_logs_it(
         ("review", "ok", "pass", "codex"), ("land", "ok", None, None),
     ]
     assert rows[3]["kind"] == "review_pending" and "approved" not in rows[5] and rows[5]["merged"] is False
-    # findings by severity, so that what reviews catch over time is read from the log alone
     assert rows[1]["findings"] == {"critical": 0, "high": 1, "medium": 0, "low": 0}
-    # a blocked row still names its task, found from the worktree: timings are read per task
     assert rows[0]["kind"] == "review_missing" and {row["task"] for row in rows} == {"fix-answer"}
     assert rows[1]["kind"] == rows[2]["kind"] == "review_pending" and "kind" not in rows[4]  # counted by kind
     assert cli.main(["status"], cwd=repo) == 0 and f"by=codex:{MODEL}" in capsys.readouterr().out
@@ -620,12 +612,10 @@ def test_a_review_of_a_merged_task_blocks_and_says_so(
 
 
 @pytest.mark.parametrize(("reviewer", "model"), [("codex", MODEL), ("claude", "claude-sonnet-5"),
-                                                ("opencode", "openai/gpt-6-sol")])
+                                                ("opencode", "openai/gpt-6-sol"), ("omp", "openai/gpt-6-sol")])
 def test_a_refuted_finding_goes_back_to_the_reviewer_never_to_the_operator(
     repo: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, model: str) -> None:
-    """The owner, 2026-10-27: never ask him to approve blind. On the bench last-step-notice, records-ceiling-last-turn,
-    joins-evidence-grader and canary-precheck-complete each landed on his word over a refuted finding, and the same
-    defect came back as a Fixes-task. The reviewer reads the author's evidence; whatever harness, nobody types."""
+    """Four blind approvals became Fixes-tasks on the bench; the reviewer must read the refutation."""
     worktree = reviewable_task(repo)
     reviewer_says(monkeypatch, CLAIMS_PASS_HOLDS_HIGH)
     ask(worktree)

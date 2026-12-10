@@ -78,11 +78,12 @@ install_file() {  # <harness home> <label> <what> <destination> <git path> [mana
         else git -C "$REPO" show "$REV:$5" > "$4"; fi
     fi
 }
-OPENCODE="$HOME/.config/opencode"  # it reads ~/.claude and ~/.agents too: a copy of its own serves it alone
+OPENCODE="$HOME/.config/opencode" OMP="$HOME/.omp/agent"
 for skill in "dev-ai docs/skill.md" "frame-task skills/frame-task/SKILL.md"; do read -r name file <<< "$skill"
     install_file "$HOME/.claude" "Claude Code" "$name skill" "$HOME/.claude/skills/$name/SKILL.md" "$file"
     install_file "$HOME/.codex" "codex" "$name skill" "$HOME/.agents/skills/$name/SKILL.md" "$file"  # its docs
     install_file "$OPENCODE" "opencode" "$name skill" "$OPENCODE/skills/$name/SKILL.md" "$file"
+    install_file "$OMP" "oh-my-pi" "$name skill" "$OMP/skills/$name/SKILL.md" "$file"
 done
 CODEX_RULES=scripts/dev-ai.rules
 CODEX_TARGET="$HOME/.codex/rules/dev-ai.rules"
@@ -146,6 +147,15 @@ except (ValueError, AttributeError, TypeError) as error:
     print(f"  {path} left as it is ({error}): the rules are in the README (Permissions)")
 PY
 elif [ -d "$OPENCODE" ]; then say "  opencode rules skipped"; fi
+if [ "$MANAGED" = 0 ] && [ -d "$OMP" ] && wants "Add dev-ai's oh-my-pi rules?"; then
+    act "configure oh-my-pi bash.patterns if empty (custom rules: see README, Permissions)"
+    if applying; then policy="$(git -C "$REPO" show "$REV:scripts/omp-rules.json")"
+        if command -v omp >/dev/null && [ "$(omp --profile default config path)" = "$OMP" ] &&
+            state="$(omp --profile default config list --scope global --json | python3 -I -c 'import json,sys; held=json.load(sys.stdin).get("bash.patterns",{"value":[]})["value"]; print("current" if held==json.loads(sys.argv[1]) else "empty" if held==[] else "custom")' "$policy")"; then
+            case "$state" in empty) omp --profile default config set bash.patterns "$policy" >/dev/null || { say "  oh-my-pi rules not written"; exit 1; } ;; current) say "  oh-my-pi rules already there" ;; *) say "  oh-my-pi custom rules left as they are: see README" ;; esac
+        else say "  oh-my-pi rules not evaluated: see README, Permissions"; fi
+    fi
+fi
 suggest() {  # <probe> <label> <gain> <the project's own install command>
     if eval "$1" >/dev/null 2>&1; then say "  $2 present"; return 0; fi
     say "  $2 missing, $3; to install it:"
