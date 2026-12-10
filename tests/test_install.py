@@ -243,8 +243,9 @@ def test_omp_installs_skills_and_rules_without_replacing_custom_policy(repo: Pat
     agent.mkdir(parents=True)
     state, omp = agent / "policy.json", tmp_path / "bin/omp"
     state.write_text("{}")
-    omp.write_text('#!/bin/sh\np="$HOME/.omp/agent"\ncase "$4" in path) echo "$p";; list) cat "$p/policy.json";;\n'
-                   'set) printf \'{"bash.patterns":{"value":%s}}\\n\' "$6" > "$p/policy.json";; *) exit 1;; esac\n')
+    omp.write_text('#!/bin/sh\n[ "$1" = config ] || exit 1\np="$HOME/.omp/agent"\ncase "$2" in\n'
+                   'path) echo "$p";; list) cat "$p/policy.json";; set)\n'
+                   'printf \'{"bash.patterns":{"value":%s}}\\n\' "$4" > "$p/policy.json";; *) exit 1;; esac\n')
     omp.chmod(0o755)
     path = f"{omp.parent}{os.pathsep}{os.environ['PATH']}"
     before = snapshot(home)
@@ -253,8 +254,7 @@ def test_omp_installs_skills_and_rules_without_replacing_custom_policy(repo: Pat
     assert all((agent / "skills" / name / "SKILL.md").is_file() for name in ("dev-ai", "frame-task"))
     assert install(repo, home, tmp_path, "--yes", path=path).returncode == 0
     rules = json.loads(state.read_text())["bash.patterns"]["value"]
-    assert {r["match"]: r["approval"] for r in rules} == {
-        f"dev-ai {verb}{suffix}": decision for decision, verbs in
+    assert {r["match"]: r["approval"] for r in rules} == {f"dev-ai {verb}{suffix}": decision for decision, verbs in
         (("prompt", ("land", "drop", "clean", "init")), ("allow", ("status", "start", "check", "scope-add", "review")))
         for verb in verbs for suffix in ("", " *")}
     before = snapshot(home)
