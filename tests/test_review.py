@@ -378,41 +378,24 @@ def test_a_second_answer_in_the_output_never_softens_the_one_that_blocks(
 
 def test_a_review_needs_no_check_and_a_landing_needs_both_of_the_same_patch(
     repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bench since 0.13.0, the median task: a check of 9.8 min, then a review of 3 (2026-09-29). The review reads
-    the patch as it stands, beside the check, and refuses before any model what the check refuses before its tests."""
-    task = commands.start(repo, "fix-answer", "make the answer right", ["src/app.py"], None, "claude",
-                          delivery="merge", author_model="claude-opus-5")
-    worktree = Path(task.worktree)
+    task = commands.start(repo, "fix-answer", "make the answer right", ["src/app.py"], None, "human")
+    worktree, stray = Path(task.worktree), Path(task.worktree) / "src" / "extra.py"
     calls = reviewer_says(monkeypatch, PASS)
     with pytest.raises(TaskError, match="patch is empty") as empty:
         ask(worktree)
-    (worktree / "src" / "extra.py").write_text("x = 1\n", encoding="utf-8")
-    with pytest.raises(TaskError, match="outside the task scope") as stray:
+    stray.write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(TaskError, match="outside the task scope") as outside:
         ask(worktree)
-    assert (empty.value.kind, stray.value.kind, calls) == ("empty_patch", "out_of_scope", [])
-    (worktree / "src" / "extra.py").unlink()
-    (worktree / "src" / "app.py").write_text("def answer(env):\n    return env.sudo()\n", encoding="utf-8")
+    assert (empty.value.kind, outside.value.kind, calls) == ("empty_patch", "out_of_scope", [])
+    stray.rename(worktree / "src" / "app.py")
     assert ask(worktree)["verdict"] == "pass" and len(calls) == 1  # no check has run
-    row = commands.status(repo)[0]  # codex, on this patch: status read that review stale until a check passed
+    row, = commands.status(repo)
     assert (row["check"], row["review"], row["next"]) == ("-", "pass", "check")
     with pytest.raises(TaskError, match="no passing check") as unchecked:
         land(worktree)
     assert unchecked.value.kind == "unchecked"
     commands.check(worktree, "fix-answer")
-    assert land(worktree)["review"] == "pass" and len(calls) == 1  # the review of that patch stands
-
-
-def test_landing_prints_the_evidence_it_relies_on(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    worktree = reviewable_task(repo)
-    reviewer_says(monkeypatch, PASS)
-    ask(worktree)
-    capsys.readouterr()
-    record = land(worktree)
-    assert record["needs_review"] == ["src/app.py"] and record["review"] == "pass"
-    shown = capsys.readouterr().out  # plain text from the records, no model
-    for part in ("src/app.py", "exit 0", "pass by codex", "1 low", "review.md", "fix: x"):
-        assert part in shown
+    assert land(worktree)["review"] == "pass" and len(calls) == 1
 
 
 def test_landing_and_status_name_the_reviewer_and_the_model_asked_for(
@@ -431,20 +414,38 @@ def test_landing_and_status_name_the_reviewer_and_the_model_asked_for(
 
 
 def test_a_patch_that_changes_behaviour_lands_only_with_a_passing_review_of_this_exact_patch(
-    repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    worktree = reviewable_task(repo)
-    with pytest.raises(TaskError, match="dev-ai review") as missing:
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    task = commands.start(repo, "fix-answer", "import the answer", ["src/app.py"], "main", "omp",
+                          author_model="fixture-omp-model")
+    worktree, clone = Path(task.worktree), repo.parent / "omp-clone"
+    sh(repo, "git", "clone", "-q", "--no-local", str(repo), str(clone))
+    (clone / "src/app.py").write_text("def answer():\n    return 42\n", encoding="utf-8")
+    patch = repo.parent / "answer.patch"
+    patch.write_text(sh(clone, "git", "diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
+                        "--src-prefix=a/", "--dst-prefix=b/", task.base_sha, "--"), encoding="utf-8")
+    sh(worktree, "git", "apply", "-p1", "--no-ignore-space-change", "--whitespace=nowarn", "--index", str(patch))
+    checked = commands.check(worktree, task.slug)
+    with pytest.raises(TaskError, match="none stands: none ran"):
         land(worktree)
-    assert missing.value.kind == "review_missing"
     reviewer_says(monkeypatch, PASS)
-    ask(worktree)
-    (worktree / "src" / "app.py").write_text("def answer(env):\n    return env.sudo().ids\n", encoding="utf-8")
-    commands.check(worktree, "fix-answer")  # another patch: the recorded review says nothing about it
-    with pytest.raises(TaskError, match="dev-ai review") as stale:
+    reviewed = ask(worktree)
+    assert checked["base_sha"] == reviewed["base_sha"] == task.base_sha
+    assert checked["patch_sha256"] == reviewed["patch_sha256"]
+    (worktree / "src/app.py").write_text("def answer():\n    return 43\n", encoding="utf-8")
+    with pytest.raises(TaskError, match="patch changed since it was checked"):
         land(worktree)
-    assert stale.value.kind == "review_missing"
-    ask(worktree)
-    assert land(worktree)["review"] == "pass"
+    commands.check(worktree, task.slug)
+    with pytest.raises(TaskError, match="the patch changed since it ran"):
+        land(worktree)
+    sh(worktree, "git", "restore", "src/app.py")
+    commands.check(worktree, task.slug)
+    record = land(worktree)
+    assert record["review"] == "pass" and record["needs_review"] == ["src/app.py"]
+    assert record["patch_sha256"] == checked["patch_sha256"]
+    assert sh(worktree, "git", "show", "HEAD:src/app.py") == "def answer():\n    return 42\n"
+    assert not record["merged"] and sh(repo, "git", "rev-parse", "main").strip() == task.base_sha
+    shown = capsys.readouterr().out
+    assert all(part in shown for part in ("src/app.py", "exit 0", "pass by codex", "1 low", "review.md", "fix: x"))
 
 
 def test_the_reviewer_reads_the_patch_that_was_scanned_and_recorded(

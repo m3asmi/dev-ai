@@ -38,6 +38,58 @@ to see where every task stands.
 At `start` the agent records who is writing, with which model, and what `land` will be
 allowed to do: `--delivery merge` only if you said to merge, else `commit`. It cannot widen later.
 
+## Accepting a patch from a separate OMP clone
+
+In the main checkout of a disposable repository, set `task` to the receiving task
+name and `model` to OMP's actual author model. Open the task with the permitted
+paths, for example:
+
+```sh
+dev-ai start "$task" --goal "Import the OMP patch" --paths src/app.py --author omp --author-model "$model" --delivery commit
+```
+
+Take the base SHA from `task.json`. Start the separate clone at that SHA and
+record its starting SHA before editing. Its Git metadata stays with the clone.
+
+From the root of the clone, stage any new files intended for delivery. Set `base`
+to the recorded starting SHA and `patch` to the output path, then export:
+
+```sh
+git diff --binary --no-color --no-ext-diff --no-textconv --no-renames --no-relative \
+  --src-prefix=a/ --dst-prefix=b/ "$base" -- > "$patch"
+```
+
+Transfer only the patch into an operator-controlled location. Keep the clone's
+configuration, hooks and dev-ai records out of the receiving checkout.
+
+Before applying the patch, the operator compares the producer's starting SHA,
+the SHA recorded by `dev-ai start`, and `git rev-parse HEAD` in the receiving task
+worktree. Stop if any differ or if `git status --porcelain --untracked-files=all`
+reports changes. From the receiving worktree root, set `patch` to the absolute
+path of the transferred file. Use `git apply -p1 --numstat --summary "$patch"`
+to inspect the actual destination paths and mode changes. Stop if a path is
+outside the task scope. Inspect the patch contents before accepting them for
+host tests, which execute code from the receiving worktree.
+
+Preflight and apply the same file from the same directory. Use explicit
+whitespace options to preserve the inspected content. Run the second command
+only if the first succeeds.
+
+```sh
+git apply -p1 --no-ignore-space-change --whitespace=nowarn --check --index "$patch"
+git apply -p1 --no-ignore-space-change --whitespace=nowarn --index "$patch"
+```
+
+In the receiving main checkout, run `dev-ai check --task "$task"` and
+`dev-ai review --task "$task" --model "$review_model"`, with `review_model` set to
+an independent reviewer's model. This handoff requires a review for every patch.
+Compare `base_sha` and `patch_sha256` in the two receiving records. Once both pass
+and the records match, run
+`dev-ai land --task "$task" -m "fix: import the OMP patch"` in that checkout.
+This commits on the task branch. The delivery commit may have a different SHA
+from any commit in the producer clone. An edit to the patch requires fresh
+evidence for the changed content.
+
 ## The refusals you will see, and how each one ends
 
 Each says what, why and how to recover, in one message. The common ones:
